@@ -53,6 +53,7 @@ async function local(fn, a) {
 
 /* ---------- sesi, sinkronisasi, langganan ---------- */
 let token = '', who = '', since = 0, store = {}, subs = [], first = false, busy = null, timer = 0;
+const dec = v => JSON.parse(atob(v.trim().replace(/^.*#/s, '').replace(/^ALDO-/i, '').replace(/-/g, '+').replace(/_/g, '/')));
 const SA = window.ALDO = {
   trialOnly: !!window.ALDO_COBA, ready: null, onOut: null,
   get cfg() { return cfg; }, get trial() { return !!cfg?.coba; },
@@ -61,9 +62,11 @@ const SA = window.ALDO = {
   async enter(fn, pin) { const r = await SA.rpc(fn, fn === 'login' ? {pin, dev} : {pin}); if (r.err) return r; const k = r.role + r.id; if (token) SA.rpc('logout', {token}).catch(() => {}); token = r.token; SA.ready = true; if (k !== who) { who = k; since = 0; store = {}; subs = []; first = false; } clearInterval(timer); timer = setInterval(() => document.hidden || sync(), 8000); return r; },
   setPin: (id, pin) => SA.rpc('set_pin', {token, id, pin}),
   out() { clearInterval(timer); token = who = ''; store = {}; subs = []; since = 0; first = false; },
-  code: () => 'ALDO-' + btoa(JSON.stringify([cfg.u, cfg.k])).replace(/=+$/, ''),
+  code: () => 'ALDO-' + btoa(JSON.stringify([cfg.u, cfg.k])).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_'),
+  link: () => nat ? SA.code() : location.origin + location.pathname + '#' + SA.code(),
+  same(code) { try { const [u, k] = dec(code); return !!cfg && cfg.u === u && cfg.k === k; } catch { return false; } },
   async connect(v) {
-    let c; if (typeof v === 'string') { try { const [u, k] = JSON.parse(atob(v.trim().replace(/^ALDO-/i, ''))); c = {u, k}; } catch { throw err('kode', 'Kode sambung tidak lengkap. Salin ulang seluruh kodenya.'); } } else c = v;
+    let c; if (typeof v === 'string') { try { const [u, k] = dec(v); c = {u, k}; } catch { throw err('kode', 'Kode sambung tidak lengkap. Salin ulang seluruh kodenya.'); } } else c = v;
     let u = c.u.trim().replace(/\/+$/, ''); if (/^[a-z]{15,30}$/.test(u)) u = `https://${u}.supabase.co`; const m = /^(https:\/\/[a-z0-9-]+\.supabase\.(?:co|in))/i.exec(u); if (m) u = m[1]; else if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u)) throw err('alamat', 'Project URL harus seperti https://abcd.supabase.co');
     const k = c.k.trim(); let role = ''; try { role = JSON.parse(atob(k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role; } catch {} if (/^sb_secret_/.test(k) || role === 'service_role') throw err('rahasia', 'Itu kunci rahasia. Pakai yang bernama publishable atau anon.'); if (k.length < 20) throw err('kunci', 'Kunci belum lengkap.');
     const n = {u, k}; const s = await remote('status', {}, n); SA.out(); cfg = n; ls.set('aldo.srv', JSON.stringify(cfg)); SA.ready = !!s.siap;
