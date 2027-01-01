@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Aldo Motor</title>
-<meta name="claude:search" content="Aplikasi mandiri, masuk dengan PIN. Aplikasi stok dan penjualan untuk toko sepeda listrik dan motor listrik dengan banyak cabang. Mencatat penjualan, barang masuk, barang keluar, pindah antar cabang dan stok opname, lalu menampilkan stok gudang, riwayat, laporan penjualan dan grafik performa toko. Tampilan gelap dengan aksen sampanye. Masuk dengan PIN: pemilik melihat semuanya, karyawan hanya mencatat penjualan dan melihat stok cabangnya. Inventory and point of sale app.">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg?v=8" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-192.png?v=8"><meta name="theme-color" content="#0e0e0f"><meta name="robots" content="noindex">
-<link rel="stylesheet" href="style.css?v=8">
+<meta name="claude:search" content="Aplikasi mandiri, masuk dengan PIN. Aplikasi stok dan penjualan untuk toko sepeda listrik dan motor listrik dengan banyak cabang. Mencatat penjualan, barang masuk, barang keluar, pindah antar cabang dan stok opname, lalu menampilkan stok gudang, riwayat, laporan penjualan dan grafik performa toko. Tampilan kaca, tersedia terang dan malam. Masuk dengan PIN: pemilik melihat semuanya, karyawan hanya mencatat penjualan dan melihat stok cabangnya. Inventory and point of sale app.">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg?v=9" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-192.png?v=9"><meta name="theme-color" content="#dcebf6"><meta name="robots" content="noindex">
+<script>(()=>{let l;try{l=JSON.parse(localStorage.getItem('aldo.l'))}catch{}const e=document.documentElement;l=window.__look={t:l?.t==='malam'?'malam':'terang',r:l?!!l.r:navigator.deviceMemory<=2||matchMedia('(prefers-reduced-transparency: reduce)').matches};e.dataset.t=l.t;if(l.r)e.dataset.r='1';if(l.t==='malam')document.querySelector('meta[name=theme-color]').content='#0a1526'})()</script>
+<link rel="preload" href="jakarta.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -28,6 +29,13 @@
 <symbol id="i-opname" viewBox="0 0 24 24"><path d="M8 4h8v3H8zM8 5H5v15h14V5h-3M8.500 13.500l2.500 2.500 4.500-5"/></symbol>
 <symbol id="i-find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></symbol>
+<symbol id="i-filt" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M18.400 5.600L17 7M7 17l-1.400 1.400"/></symbol>
+<symbol id="i-cash" viewBox="0 0 24 24"><path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.500"/></symbol>
+<symbol id="i-bank" viewBox="0 0 24 24"><path d="M4 10l8-5 8 5zM6 10v7M10 10v7M14 10v7M18 10v7M4 20h16"/></symbol>
+<symbol id="i-qr" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v6h-6"/></symbol>
+<symbol id="i-card" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 10h18M7 14.500h3"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></symbol>
 <symbol id="i-go" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
 <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4.500M12 17.300v.1"/></symbol>
 <symbol id="i-shop" viewBox="0 0 24 24"><path d="M4 9l1.500-5h13L20 9M4 9a2.700 2.700 0 0 0 5.300 0 2.700 2.700 0 0 0 5.400 0A2.700 2.700 0 0 0 20 9M5.500 12v8h13v-8M10 20v-5h4v5"/></symbol>
@@ -37,7 +45,7 @@
 <div id="app">
  <aside><div class="brand">Aldo Motor</div><button class="btn cta" data-a="catat"><svg class="i"><use href="#i-plus"/></svg>Catat transaksi</button><nav id="side" style="display:grid;gap:4px" aria-label="Menu utama"></nav></aside>
  <div>
-  <header class="top"><div class="brand">Aldo Motor</div><div class="loc"><select id="loc" aria-label="Pilih lokasi"></select></div><a href="#kelola" aria-label="Kelola produk dan lokasi"><svg class="i"><use href="#i-gear"/></svg></a><button id="klk" data-a="lock" aria-label="Kunci aplikasi" hidden><svg class="i"><use href="#i-lock"/></svg></button></header>
+  <header class="top"><div class="brand">Aldo Motor</div><div class="loc"><select id="loc" aria-label="Pilih lokasi"></select></div><div class="rt2"><a href="#kelola" id="kll">Kelola</a><button id="klt" class="sq lk2" data-a="look" aria-label="Tampilan" hidden><svg class="i"><use href="#i-sun"/></svg></button><button id="klk" class="sq" data-a="lock" aria-label="Kunci aplikasi" hidden><svg class="i"><use href="#i-lock"/></svg></button></div></header>
   <div id="note" class="note" role="status" hidden></div>
   <main><div id="head"></div><div id="body"><p class="empty">Memuat data toko…</p></div></main>
  </div>
@@ -50,7 +58,7 @@
 <dialog id="conn" aria-labelledby="cnt"></dialog>
 <div id="toast" popover="manual" role="status"></div>
 <div id="tip" hidden></div>
-<script src="server.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="server.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
