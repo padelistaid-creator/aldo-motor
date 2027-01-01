@@ -43,7 +43,7 @@ async function local(fn, a) {
   if (fn === 'login') { const id = Object.keys(db.pins).find(k => db.pins[k] === a.pin && (k === 'owner' || doc('staff/' + k)?.on)); return id ? mint(id) : {err: 'salah'}; }
   if (fn === 'logout') { delete db.sess[a.token]; return save(); }
   if (fn === 'set_pin') { own(); if (Object.entries(db.pins).some(([k, v]) => k !== a.id && v === a.pin)) throw err('dipakai', 'PIN ini sudah dipakai. Pilih angka lain.'); db.pins[a.id] = a.pin; for (const t in db.sess) if (db.sess[t] === a.id && t !== a.token) delete db.sess[t]; return save(); }
-  if (fn === 'write') { own(); if (a.op === 'delete') put(a.path, null); else put(a.path, a.op === 'update' ? merge(doc(a.path) || {}, a.data) : a.data); return save(); }
+  if (fn === 'write') { own(); if (a.op === 'update' && !doc(a.path)) throw err('data', 'Data tidak ditemukan.'); if (a.op === 'delete') put(a.path, null); else put(a.path, a.op === 'update' ? merge(doc(a.path) || {}, a.data) : a.data); return save(); }
   if (fn === 'sync') { const id = who(); if (db.ver <= a.since) return {ver: db.ver, docs: []}; const ds = Object.entries(db.docs).filter(([p, o]) => o.v > a.since && (id === 'owner' || p.startsWith('sales/' + id + '/'))).map(([p, o]) => ({p, d: o.d})); if (id !== 'owner') ds.push({p: 'view/' + id, d: viewOf(id)}); return JSON.parse(JSON.stringify({ver: db.ver, docs: ds})); }
   if (fn === 'sell') { const id = who(), s = doc('staff/' + id), {all} = stockAt(s.loc, id); const b = 'sales/' + id + '/log/coba', x = a.x, old = doc(b)?.items?.[x.id]; if (old) return old;
     const lines = x.lines.map(l => { const p = doc('products/' + l.p); if (!p || p.off) throw err('data', 'Barang sudah tidak dijual.'); if (l.q > (all[l.p] || 0)) throw err('stok', `Stok ${p.name} tinggal ${all[l.p] || 0} unit.`); return {p: l.p, n: p.name, q: l.q, pr: p.price, c: null, sn: l.sn || ''}; });
@@ -82,8 +82,8 @@ const fire = ps => { for (const s of [...subs]) if (!ps || ps.some(p => s.doc ? 
 const snap = (p, v) => ({id: p.slice(p.lastIndexOf('/') + 1), exists: v != null, data: () => v ?? undefined, metadata: {fromCache: false}});
 const give = s => s.f(s.doc ? snap(s.p, store[s.p]) : {docs: Object.keys(store).filter(p => store[p] != null && p.slice(0, p.lastIndexOf('/')) === s.p).map(p => snap(p, store[p])), metadata: {fromCache: false}});
 async function pull() {
-  if (!token) return; const me = who; let r;
-  try { r = await SA.rpc('sync', {token, since}); } catch (e) { if (e.code === 'sesi' && me === who) { SA.out(); SA.onOut?.(); } else SA.onNet?.(false); throw e; }
+  if (!token) return; const me = who, tk = token; let r;
+  try { r = await SA.rpc('sync', {token, since}); } catch (e) { if (e.code === 'sesi' && tk === token) { SA.out(); SA.onOut?.(); } else if (e.code !== 'sesi') SA.onNet?.(false); throw e; }
   if (me !== who) return; SA.onNet?.(true); const ps = []; for (const {p, d} of r.docs) { if (d == null) delete store[p]; else store[p] = d; ps.push(p); } since = r.ver; if (!first) { first = true; fire(); } else if (ps.length) fire(ps);
 }
 const sync = () => busy ||= pull().catch(() => {}).finally(() => busy = null);

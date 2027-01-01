@@ -86,7 +86,7 @@ const qty = p => S.loc ? at(p, S.loc) : sumOf(p);
 const lname = id => L[id]?.name || 'Lokasi dihapus';
 const actL = t => data.locs.filter(l => !l.off && (!t || l.type === t));
 const uidOf = x => (where[x.id] || '').startsWith('sales/') ? where[x.id].split('/')[1] : x.u || '';
-const costAt = (p, t) => { let c = p?.cost || 0; if (p?.ch) for (const h of p.ch) if (h.a <= t) c = h.c; return c; };
+const costAt = (p, t) => { if (!p) return 0; let c = p.cost || 0; if (p.ch) { c = 0; for (const h of p.ch) if (h.a <= t && h.c) c = h.c; c ||= p.ch.find(h => h.c)?.c || p.cost || 0; } return c; }; // modal yang dulu kosong memakai modal pertama yang diisi
 const newCost = (p, c) => ({cost: c, ch: [...(p.ch || [{a: 0, c: p.cost}]), {a: Date.now(), c}]});
 const actP = () => data.prods.filter(p => !p.off || sumOf(p.id));
 const stat = p => { const q = qty(p.id); return q <= 0 ? 'habis' : sumOf(p.id) <= (p.min || 0) ? 'tipis' : 'aman'; };
@@ -127,7 +127,8 @@ function putTx(x) {
     if (!b) { const pre = (acct === 'staff' ? `sales/${me}/log/` : 'log/') + iso(Date.now()).slice(0, 7) + '-' + S.dev + '-'; let n = 1; while (Object.keys(live.docs[pre + n]?.items || {}).length >= 300) n++; b = pre + n; }
     const own = b.startsWith('sales/'), y = own ? {...x, lines: x.lines.map(l => ({...l, c: null}))} : {...x}; delete y.u; // harga modal tidak pernah ditulis ke catatan karyawan
     const ref = db.doc(b), body = {items: {[x.id]: y}};
-    if (live.docs[b] || (await ref.get()).exists) await ref.update(body); else await ref.set(body);
+    if (SA) { try { await ref.update(body); } catch (e) { if (e?.code !== 'data') throw e; await ref.set(body); } } // gabung dulu: tab lain di HP yang sama mungkin sudah membuat dokumen ini
+    else if (live.docs[b] || (await ref.get()).exists) await ref.update(body); else await ref.set(body);
     where[x.id] = b;
   })));
 }
@@ -139,7 +140,7 @@ function fromLive() {
   for (const [b, d] of Object.entries(live.docs)) for (const [id, x] of Object.entries(d.items || {})) {
     if (!x || !Array.isArray(x.lines) || !T[x.t]) continue;
     const own = b.startsWith('sales/'); if (own && x.t !== 'jual') continue;
-    data.tx.push(x.lines.some(l => l.c == null) ? {...x, lines: x.lines.map(l => ({...l, c: l.c ?? costAt(pm[l.p], x.at)}))} : x); where[id] = b;
+    data.tx.push(x.lines.some(l => !l.c) ? {...x, lines: x.lines.map(l => ({...l, c: l.c || costAt(pm[l.p], x.at)}))} : x); where[id] = b;
   }
   index(); want = {};
   for (const s of data.staff) if (s.on && s.uid) want[s.uid] = viewOf(s, x => uidOf(x) === s.uid && x.loc === s.loc);
@@ -248,11 +249,13 @@ $('conn').addEventListener('click', async e => {
   if (b.isConnected) { b.disabled = false; b.textContent = t; }
 });
 $('conn').addEventListener('cancel', e => e.preventDefault());
+$('conn').addEventListener('close', () => { if (SA && !SA.cfg) $('conn').showModal(); });
 function startSA() {
   cl.use('downloads').then(d => dl = d);
   SA.onOut = () => { role = acct = K.open = ''; shut(); pv = null; mode = 'load'; paint(true); lock('PIN atau akses Anda sudah diubah. Masukkan PIN lagi.'); };
   SA.onNet = ok => { if (slow === ok) { slow = !ok; if (role) paint(); } };
   setInterval(bauto, 20000);
+  let hari = iso(Date.now()); setInterval(() => { if (hari !== iso(Date.now()) && role && !G && mode !== 'load') { hari = iso(Date.now()); paint(); } }, 30000); // ganti hari saat aplikasi terbuka
   setInterval(() => { if (K.on && SA.cfg && SA.ready === null) SA.status().then(() => { slow = false; keypad(); }, () => {}); }, 5000);
   window.__back = () => { if (K.on || $('conn').open) return false; if (cfm.open) { cfm.close(); return true; } if (dlg.open) { shut(); return true; } if (role === 'own' && page !== 'beranda') { location.hash = 'beranda'; return true; } return false; };
   // tautan khusus: alamat aplikasi + #ALDO-kode
@@ -316,6 +319,8 @@ function range() {
   return {a, b, pa, pb, n, txt: n === 1 ? full(a) : `${fmt(a, {day: 'numeric', month: 'short', year: 'numeric'})} sampai ${fmt(last, {day: 'numeric', month: 'short', year: 'numeric'})}`};
 }
 const sales = (a, b, loc = S.loc) => data.tx.filter(x => x.t === 'jual' && !x.void && x.at >= +a && x.at < +b && (!loc || x.loc === loc));
+/* toko aktif, ditambah gudang atau lokasi nonaktif yang punya penjualan di periode itu */
+const sellers = (a, b) => { const has = new Set(sales(a, b, '').map(x => x.loc)); return data.locs.filter(l => (l.type === 'toko' && !l.off || has.has(l.id)) && (!S.loc || l.id === S.loc)); };
 const sum = xs => xs.reduce((s, x) => { const r = net(x); s.omzet += r; s.laba += r - cost(x); s.unit += units(x); s.n++; return s; }, {omzet: 0, laba: 0, unit: 0, n: 0});
 function group(xs, key) { const m = new Map(); for (const x of xs) { const k = key(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return m; }
 function byProd(xs) {
@@ -408,7 +413,7 @@ const V = {
       const t = day0(), now = sum(sales(t, add(t, 1))), yest = sum(sales(add(t, -1), t)), a = add(t, -13), s14 = series(sales(a, add(t, 1)), a, add(t, 1));
       const m0 = new Date(t.getFullYear(), t.getMonth(), 1), mon = sum(sales(m0, add(t, 1)));
       const low = actP().map(p => [p, stat(p)]).filter(x => x[1] !== 'aman').sort((a, b) => qty(a[0].id) - qty(b[0].id));
-      const shops = actL('toko').filter(l => !S.loc || l.id === S.loc).map(l => ({l, s: sum(sales(m0, add(t, 1), l.id))})).sort((a, b) => b.s.omzet - a.s.omzet), mx = Math.max(1, ...shops.map(x => x.s.omzet));
+      const shops = sellers(m0, add(t, 1)).map(l => ({l, s: sum(sales(m0, add(t, 1), l.id))})).sort((a, b) => b.s.omzet - a.s.omzet), mx = Math.max(1, ...shops.map(x => x.s.omzet));
       const recent = data.tx.filter(inLoc).slice(0, 6);
       return `<div class="stack0"><section class="hero"><div><h2>Omzet hari ini</h2><div class="big"><small>Rp</small>${n0(now.omzet)}</div><p class="sub">${now.n ? n0(now.n) + ' transaksi' : 'Belum ada penjualan'}${yest.omzet ? `, kemarin Rp\u00a0${cp(yest.omzet)}` : ''}</p></div>${chart(s14, {h: 168, hl: 1, fill: 'var(--dim)', grid: 'var(--hair)', al: 'Grafik omzet 14 hari terakhir'})}</section>
       <section class="strip"><div><b>${n0(now.unit)}</b><span class="sub">Unit terjual</span></div><div><b>${cp(mon.omzet)}</b><span class="sub">Bulan ini</span></div><button data-a="low" class="${low.length ? 'w' : ''}"><b>${n0(low.length)}</b><span class="sub">Stok menipis</span></button></section>
@@ -466,7 +471,7 @@ const V = {
   performa: {
     head: () => H('Performa toko', xl('laporan')) + repTabs() + perBar(),
     body() {
-      const r = range(), ls = actL('toko').filter(l => !S.loc || l.id === S.loc), D = ls.map(l => { const xs = sales(r.a, r.b, l.id); return {l, xs, s: sum(xs), w: sum(sales(r.pa, r.pb, l.id)), z: series(xs, r.a, r.b)}; }).sort((a, b) => b.s.omzet - a.s.omzet);
+      const r = range(), ls = sellers(r.a, r.b), D = ls.map(l => { const xs = sales(r.a, r.b, l.id); return {l, xs, s: sum(xs), w: sum(sales(r.pa, r.pb, l.id)), z: series(xs, r.a, r.b)}; }).sort((a, b) => b.s.omzet - a.s.omzet);
       if (!ls.length) return `<section class="card">${none('Belum ada toko', 'Pilih toko lain di atas, atau tambahkan cabang di menu Kelola.')}</section>`;
       const mx = Math.max(1, ...D.flatMap(d => d.z.map(p => p.v))), all = D.flatMap(d => d.xs), tot = sum(all), t = day0(), m0 = new Date(t.getFullYear(), t.getMonth(), 1), tg = ls.filter(l => l.target);
       const best = byProd(all).slice(0, 6).map(o => ({n: o.name, v: o.unit, s: 'Rp ' + cp(o.omzet)})).sort((a, b) => b.v - a.v), team = [...group(all.filter(x => x.by), x => x.by)].map(([n, v]) => ({n, v: sum(v).omzet, s: n0(sum(v).unit) + ' unit'})).sort((a, b) => b.v - a.v).slice(0, 6);
@@ -540,7 +545,7 @@ function route() { if (SA && /^#ALDO-/i.test(location.hash)) return; if (acct &&
 const dlg = $('dlg'), cfm = $('cfm');
 const open = g => { G = g; draw(); if (!dlg.open) dlg.showModal(); dlg.querySelector('.db')?.scrollTo(0, 0); };
 const shut = () => { G = null; if (dlg.open) dlg.close(); };
-dlg.addEventListener('close', () => { if (G) { G = null; } });
+dlg.addEventListener('close', () => { if (!G) return; const g = G; G = null; if (g.k === 'form' && g.f.lines.length) toast('Catatan belum disimpan', () => open(g)); });
 const shell = (t, b, f = '') => `<div class="dh"><h2 id="dt">${t}</h2><button class="x" data-a="shut" aria-label="Tutup">${ic('x')}</button></div><div class="db">${b}</div>${f ? `<div class="df"><div id="err" class="err" role="alert" hidden></div>${f}</div>` : ''}`;
 const fail = m => { const e = $('err'); if (!e) return toast(m); e.textContent = m; e.hidden = false; };
 const inp = (m, l, o = {}) => `<label class="f">${l}<input id="f-${m}" data-m="${m}" ${o.money ? 'inputmode="numeric" data-money' : ''} type="${o.type || 'text'}" value="${esc(o.money ? (G.f[m] ? n0(G.f[m]) : '') : G.f[m])}" placeholder="${esc(o.ph || (o.money ? '0' : ''))}" autocomplete="off" ${o.x || ''}>${o.s ? `<small>${o.s}</small>` : ''}</label>`;
@@ -626,21 +631,26 @@ function ask(t, m, bt, fn, why) { cfm.innerHTML = `<div class="dh"><h2 id="ct">$
 
 /* ---------- simpan ---------- */
 async function busy(b, fn) { if (b.disabled) return; const t = b.textContent; b.disabled = true; b.textContent = 'Menyimpan…'; try { await fn(); } catch (e) { fail(emsg(e)); } finally { if (b.isConnected) { b.disabled = false; b.textContent = t; } } }
+function txErr() {
+  const f = G.f, ed = G.edit, old = data.tx.find(x => x.id === G.id);
+  if (!f.lines.length) return ('Pilih minimal satu barang.');
+  if (f.t === 'pindah' && (!f.to || f.to === f.loc)) return ('Lokasi tujuan harus berbeda dari lokasi asal.');
+  for (const l of f.lines) { const nm = P[l.p]?.name || l.n; if (f.t !== 'opname' && !(l.q > 0)) return (`Jumlah ${nm} belum diisi.`);
+    if (['jual', 'keluar', 'pindah'].includes(f.t) && l.q > free(l.p, f.loc)) return (`Stok ${nm} di ${lname(f.loc)} hanya ${n0(free(l.p, f.loc))} unit. ${isStaff() ? 'Hubungi pemilik' : 'Catat barang masuk dulu'} jika stoknya memang ada.`);
+    if (f.t === 'jual' && !l.pr) return (`Harga jual ${nm} belum diisi.`); }
+  if (f.t === 'jual' && formTot() < 0) return ('Potongan harga lebih besar dari total.');
+  if (ed && old) { const m = {}; move(old, -1, m); move({...f, lines: f.lines}, 1, m); for (const k in m) { const [p, l] = k.split('|'); if (m[k] < 0 && at(p, l) + m[k] < 0) return (`Perubahan ini membuat stok ${P[p]?.name || ''} di ${lname(l)} menjadi minus.`); } }
+  return '';
+}
 function saveTx(b) {
-  const f = G.f, id = G.id, ed = G.edit, old = data.tx.find(x => x.id === id);
-  if (!f.lines.length) return fail('Pilih minimal satu barang.');
-  if (f.t === 'pindah' && (!f.to || f.to === f.loc)) return fail('Lokasi tujuan harus berbeda dari lokasi asal.');
-  for (const l of f.lines) { const nm = P[l.p]?.name || l.n; if (f.t !== 'opname' && !(l.q > 0)) return fail(`Jumlah ${nm} belum diisi.`);
-    if (['jual', 'keluar', 'pindah'].includes(f.t) && l.q > free(l.p, f.loc)) return fail(`Stok ${nm} di ${lname(f.loc)} hanya ${n0(free(l.p, f.loc))} unit. ${isStaff() ? 'Hubungi pemilik' : 'Catat barang masuk dulu'} jika stoknya memang ada.`);
-    if (f.t === 'jual' && !l.pr) return fail(`Harga jual ${nm} belum diisi.`); }
-  if (f.t === 'jual' && formTot() < 0) return fail('Potongan harga lebih besar dari total.');
-  if (ed && old) { const m = {}; move(old, -1, m); move({...f, lines: f.lines}, 1, m); for (const k in m) { const [p, l] = k.split('|'); if (m[k] < 0 && at(p, l) + m[k] < 0) return fail(`Perubahan ini membuat stok ${P[p]?.name || ''} di ${lname(l)} menjadi minus.`); } }
+  const f = G.f, id = G.id, ed = G.edit, old = data.tx.find(x => x.id === id), bad = txErr(); if (bad) return fail(bad);
   let when = ed && old ? old.at : Date.now(); if (f.date && f.date !== iso(when)) { const n = new Date(when), d = unIso(f.date); d.setHours(n.getHours(), n.getMinutes(), n.getSeconds()); when = +d; }
   if (when > Date.now() + 6e4) return fail('Tanggal tidak boleh di masa depan.');
-  const lines = f.lines.map(l => ({p: l.p, n: P[l.p]?.name || l.n || '', q: f.t === 'opname' ? l.q - free(l.p, f.loc) : l.q, pr: f.t === 'jual' ? isStaff() ? P[l.p]?.price || l.pr : l.pr : 0, c: isStaff() ? null : l.c || 0, sn: l.sn || ''})).filter(l => l.q);
+  const build = () => f.lines.map(l => ({p: l.p, n: P[l.p]?.name || l.n || '', q: f.t === 'opname' ? l.q - free(l.p, f.loc) : l.q, pr: f.t === 'jual' ? isStaff() ? P[l.p]?.price || l.pr : l.pr : 0, c: isStaff() ? null : l.c || 0, sn: l.sn || ''})).filter(l => l.q), lines = build();
   if (!lines.length) return shut(), toast('Hitungan cocok, tidak ada yang perlu diubah.');
   const j = f.t === 'jual', x = {id, t: f.t, at: when, loc: f.loc, to: f.t === 'pindah' ? f.to : '', lines, disc: j && !(isStaff() && !live.view.disc) ? f.disc : 0, pay: j ? f.pay : '', cust: j ? f.cust.trim() : '', phone: j ? f.phone.trim() : '', ref: f.t === 'masuk' ? f.ref.trim() : '', why: f.t === 'keluar' ? f.why : '', note: f.note.trim(), by: isStaff() ? live.view.name : ed ? old?.by || f.by.trim() : f.by.trim(), ed: ed ? Date.now() : 0, edBy: ed ? f.by.trim() : '', void: 0, vby: '', vwhy: ''};
   busy(b, async () => {
+    if (SA && mode === 'live' && !isStaff()) { await SA.refresh(); if (G?.id !== id) return; const e = txErr(); if (e) return fail(e); if (f.t === 'opname') { x.lines = build(); if (!x.lines.length) return shut(), toast('Hitungan cocok, tidak ada yang perlu diubah.'); } } // stok bisa berubah dari HP lain
     await putTx(x);
     if (x.t === 'masuk') for (const l of lines) { const p = P[l.p]; if (p && l.c && l.c !== p.cost) { const {id: pid, ...v} = p; await putDoc('products', pid, {...v, ...newCost(p, l.c)}); } }
     if (isStaff()) return open({k: 'done', id, x});
@@ -685,7 +695,7 @@ const actions = {
   save: saveTx,
   edit: () => { const x = data.tx.find(y => y.id === G.id); open({k: 'form', id: x.id, edit: 1, q: '', f: {t: x.t, loc: x.loc, to: x.to, lines: x.lines.map(l => ({...l, pr: l.pr || P[l.p]?.price || 0})), disc: x.disc || 0, pay: x.pay || 'Tunai', why: x.why || 'Rusak', cust: x.cust || '', phone: x.phone || '', ref: x.ref || '', note: x.note || '', by: S.by, date: iso(x.at)}}); },
   void: () => { const x = data.tx.find(y => y.id === G.id), m = {}; move(x, -1, m); const bad = Object.keys(m).find(k => m[k] < 0 && (stock[k] || 0) + m[k] < 0); if (bad) { const [p, l] = bad.split('|'); return toast(`Tidak bisa dibatalkan: stok ${P[p]?.name || ''} di ${lname(l)} akan minus.`); }
-    ask('Batalkan catatan ini?', 'Stok akan kembali seperti sebelumnya. Catatan tetap terlihat di riwayat dengan tanda dibatalkan.', 'Batalkan catatan', async w => { await putTx({...x, void: Date.now(), vby: S.by, vwhy: w}); toast('Catatan dibatalkan'); }, 1); },
+    ask('Batalkan catatan ini?', 'Stok akan kembali seperti sebelumnya. Catatan tetap terlihat di riwayat dengan tanda dibatalkan.', 'Batalkan catatan', async w => { if (SA && mode === 'live') { await SA.refresh(); const m = {}; move(x, -1, m); const k = Object.keys(m).find(k => m[k] < 0 && (stock[k] || 0) + m[k] < 0); if (k) throw {code: 'data', message: 'Stoknya baru saja berubah. Pembatalan ini akan membuat stok minus.'}; } await putTx({...x, void: Date.now(), vby: S.by, vwhy: w}); toast('Catatan dibatalkan'); }, 1); },
   copy: async () => { const x = data.tx.find(y => y.id === G.id) || G.x, l = L[x.loc]; const s = ['ALDO MOTOR', l?.name, l?.addr, '', `Nota ${nota(x)}`, `${fmt(x.at, {day: 'numeric', month: 'long', year: 'numeric'})} ${jam(x.at)}`, x.cust && 'Pembeli: ' + x.cust, '', ...x.lines.flatMap(i => [i.n, `  ${i.q} x ${rp(i.pr)} = ${rp(i.q * i.pr)}`, i.sn && '  No. rangka: ' + i.sn]), '', x.disc && 'Potongan: ' + rp(x.disc), 'Total: ' + rp(net(x)), 'Bayar: ' + x.pay, '', 'Terima kasih.'].filter(v => v || v === '').filter((v, i, a) => v || a[i - 1]).join('\n'); try { await copyT(s); toast('Nota disalin. Tempel di WhatsApp.'); } catch { toast('Tidak bisa menyalin di perangkat ini.'); } },
   pform: e => { if (!actL().length) return open({k: 'loc', f: {type: 'gudang', name: '', target: 0, addr: ''}, id: ''}), fail('Tambahkan lokasi dulu, supaya stok awal punya tempat.'); const p = P[e.dataset.id]; open({k: 'pf', id: p?.id || '', f: p ? {brand: p.brand || '', nm: nmOf(p), color: p.color || '', code: p.code || '', cat: p.cat, cost: p.cost, price: p.price, min: p.min || 0} : blankP()}); },
   psave: b => { const f = G.f, id = G.id || (G.nid ||= uid()), nm = fullName(f); if (!f.nm.trim()) return fail('Nama barang belum diisi.'); if (!f.price) return fail('Harga jual belum diisi.'); if (data.prods.some(p => p.id !== id && p.name.toLowerCase() === nm.toLowerCase())) return fail('Barang dengan merek, nama, dan warna ini sudah ada.'); const o = P[id], nw = !G.id;
@@ -845,7 +855,7 @@ function menu(q) {
   el.style.cssText = `left:${Math.max(16, Math.min(b.left, vw - w - 16))}px;width:${w}px;max-height:${mh}px;${up ? `bottom:${vh - b.top + 8}px` : `top:${b.bottom + 8}px`}`;
   (q.closest('dialog') || document.body).append(el); MN = {el, q}; q.classList.add('open');
   el.addEventListener('toggle', e => { if (e.newState === 'closed') { q.classList.remove('open'); if (MN?.el === el) MN = null; setTimeout(() => el.remove(), 260); } });
-  const pick = x => { el.hidePopover(); q.focus({preventScroll: true}); if (q.selectedIndex !== x) { q.selectedIndex = x; for (const t of ['input', 'change']) q.dispatchEvent(new Event(t, {bubbles: true})); } };
+  const pick = x => { el.hidePopover(); if (!q.isConnected && q.id) q = $(q.id) || q; q.focus({preventScroll: true}); if (q.selectedIndex !== x) { q.selectedIndex = x; for (const t of ['input', 'change']) q.dispatchEvent(new Event(t, {bubbles: true})); } };
   el.addEventListener('click', e => { const o = e.target.closest('.mo'); if (o) pick(+o.dataset.x); });
   el.addEventListener('keydown', e => { const os = [...el.querySelectorAll('.mo')], i = os.indexOf(document.activeElement), to = {ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: os.length - 1}[e.key];
     if (to !== undefined) { e.preventDefault(); os[Math.max(0, Math.min(os.length - 1, to))].focus(); } else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); el.hidePopover(); q.focus({preventScroll: true}); } else if (e.key.length === 1 && e.key !== ' ') { const k = e.key.toLowerCase(), a = [...os.slice(i + 1), ...os.slice(0, i + 1)].find(o => o.textContent.trim().toLowerCase().startsWith(k)); a?.focus(); } });
