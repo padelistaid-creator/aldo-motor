@@ -228,7 +228,7 @@ async function pinSA() {
     if (res.err === 'tunggu') { until = Date.now() + res.s * 1000; return bad(''); } if (res.err) { K.bad = 1; return bad('PIN salah. Coba lagi.'); }
     K.busy = false; if (K.open === res.role + res.id) return enter(res.role, res.id, 'ok');
     for (const k in subs) { subs[k](); delete subs[k]; } Object.assign(live, {locs: [], prods: [], staff: [], join: [], views: {}, docs: {}, got: {}, fresh: {}, view: null}); data = {locs: [], prods: [], tx: [], staff: [], join: []}; index();
-    db = await cl.use('db'); acct = res.role; me = res.id; mode = 'load'; enter(res.role, res.id, 'ok'); listen();
+    db = await cl.use('db'); acct = res.role; me = res.id; mode = 'load'; enter(res.role, res.id, 'ok'); listen(); if (acct === 'own') bload().then(() => { paint(); setTimeout(bauto, 4000); });
   } catch (e) { K.first = ''; bad(e?.code === 'unavailable' ? 'Belum tersambung. Cek internet lalu coba lagi.' : e?.message || 'Belum berhasil. Coba lagi.'); if (e?.code === 'sudah') { SA.ready = true; keypad(); } }
 }
 /* layar pertama versi mandiri */
@@ -252,6 +252,7 @@ function startSA() {
   cl.use('downloads').then(d => dl = d);
   SA.onOut = () => { role = acct = K.open = ''; shut(); pv = null; mode = 'load'; paint(true); lock('PIN atau akses Anda sudah diubah. Masukkan PIN lagi.'); };
   SA.onNet = ok => { if (slow === ok) { slow = !ok; if (role) paint(); } };
+  setInterval(bauto, 20000);
   setInterval(() => { if (K.on && SA.cfg && SA.ready === null) SA.status().then(() => { slow = false; keypad(); }, () => {}); }, 5000);
   window.__back = () => { if (K.on || $('conn').open) return false; if (cfm.open) { cfm.close(); return true; } if (dlg.open) { shut(); return true; } if (role === 'own' && page !== 'beranda') { location.hash = 'beranda'; return true; } return false; };
   // tautan khusus: alamat aplikasi + #ALDO-kode
@@ -466,7 +467,7 @@ const V = {
         ${off.length ? `<section class="card"><div class="hd"><h2>Akses ditutup</h2></div>${off.map(s => `<div class="row"><span class="m"><span class="t">${esc(s.name)}</span><span class="sub" style="display:block">Terakhir di ${esc(lname(s.loc))}</span></span><button class="btn" data-a="sform" data-id="${esc(s.id)}">Buka lagi</button></div>`).join('')}</section>` : ''}
         <section class="card"><div class="hd" style="margin:0"><div><h2>PIN pemilik</h2><p class="sub">Membuka semua fitur</p></div><button class="btn" data-a="mypin">Ganti PIN</button></div></section>
         ${SA ? `<section class="card stack0" style="gap:8px"><h2>Cara karyawan masuk</h2>${SA.trial ? '<p>Ini mode coba, datanya hanya ada di HP ini. Supaya HP karyawan tersambung, aplikasi perlu dihubungkan ke server.</p>' : '<p>Kirim tautan khusus ini ke HP karyawan atau HP Anda yang lain. Cukup dibuka sekali, lalu masuk dengan PIN.</p><div><button class="btn p" data-a="scode">Salin tautan untuk HP lain</button></div>'}<p class="sub">Aplikasi terkunci sendiri setelah 10 menit tidak dipakai.</p></section>` : `<section class="card stack0" style="gap:8px"><h2>Cara karyawan masuk</h2><p>Undang emailnya lewat menu Share di Claude dengan akses Editor, lalu beri tahu PIN-nya.</p><p>Saat ia memasukkan PIN pertama kali, aplikasi Anda harus sedang terbuka supaya akunnya terhubung. Setelah itu ia bisa masuk kapan saja.</p><p class="sub">Aplikasi terkunci sendiri setelah 10 menit tidak dipakai. Lupa PIN pemilik? Minta Claude mengatur ulang lewat chat tempat aplikasi ini dibuat.</p></section>`}</div>`; }
-      if (U.tab === 'data') return `<section class="card stack0"><h2>Cadangan data</h2><p>Unduh semua produk, stok, dan riwayat ke satu file Excel. Lakukan sebulan sekali sebagai cadangan.</p>${dl ? `<div>${xl('semua')}</div>` : '<p class="sub">Unduhan Excel tidak tersedia di tampilan ini.</p>'}<p class="sub">${n0(data.prods.length)} produk, ${n0(data.locs.length)} lokasi, ${n0(data.tx.length)} catatan.</p>${SA ? `<div><button class="btn" data-a="forget">${SA.trial ? 'Keluar dari mode coba' : 'Putuskan HP ini dari server'}</button></div>` : mode === 'demo' ? '' : '<div><button class="btn" data-a="demo">Lihat data contoh</button></div>'}</section>`;
+      if (U.tab === 'data') return `<div class="stack0">${SA && mode === 'live' ? bcard() : ''}<section class="card stack0"><h2>${SA ? 'Data untuk dibaca' : 'Cadangan data'}</h2><p>${SA ? 'Semua produk, stok, dan riwayat dalam satu file Excel. File Excel tidak bisa dipulihkan ke aplikasi.' : 'Unduh semua produk, stok, dan riwayat ke satu file Excel. Lakukan sebulan sekali sebagai cadangan.'}</p>${dl ? `<div>${xl('semua')}</div>` : '<p class="sub">Unduhan Excel tidak tersedia di tampilan ini.</p>'}<p class="sub">${n0(data.prods.length)} produk, ${n0(data.locs.length)} lokasi, ${n0(data.tx.length)} catatan.</p>${SA ? `<div><button class="btn" data-a="forget">${SA.trial ? 'Keluar dari mode coba' : 'Putuskan HP ini dari server'}</button></div>` : mode === 'demo' ? '' : '<div><button class="btn" data-a="demo">Lihat data contoh</button></div>'}</section></div>`;
       const q = U.q.trim(), ps = data.prods.filter(p => hit(p, q)), raw = data.prods.filter(p => !p.off && !p.brand && p.nm == null).length;
       return `<section class="card"><div class="hd"><h2>${n0(ps.length)} produk</h2>${RO ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-a="import">Tempel dari Excel</button><button class="btn p" data-a="pform">${ic('plus')}Tambah</button></div>`}</div>${raw ? `<p class="sub" style="margin-bottom:8px">${n0(raw)} produk belum punya merek dan warna. Ketuk produknya untuk melengkapi.</p>` : ''}${ps.slice(0, U.n).map(p => `<button class="row" data-a="pform" data-id="${esc(p.id)}"><span class="m"><span class="t">${dot(p)}${esc(p.name)}</span><span class="sub" style="display:block">${esc([p.code, p.cat].filter(Boolean).join(' · '))}</span></span>${p.off ? '<span class="pill gr">Nonaktif</span>' : `<span class="e">${rp(p.price)}<span class="sub" style="display:block">Modal ${rp(p.cost)}</span></span>`}</button>`).join('') || none('Belum ada produk', q ? 'Coba kata lain.' : 'Tambahkan satu per satu atau tempel dari Excel.')}${ps.length > U.n ? '<button class="btn" style="width:100%;margin-top:16px" data-a="more">Tampilkan lagi</button>' : ''}</section>`;
     }
@@ -496,7 +497,7 @@ function paint(all) {
   $('loc').disabled = st; if (acct && !role && mode !== 'demo') $('loc').parentNode.hidden = true; else $('loc').parentNode.hidden = st && !v0 || role === 'none';
   const op = st ? `<option value="">${esc(v0?.loc.name)}</option>` : `<option value="">Semua lokasi</option>` + ['toko', 'gudang'].map(t => { const a = actL(t); return a.length ? `<optgroup label="${t === 'toko' ? 'Toko' : 'Gudang'}">${a.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}</optgroup>` : ''; }).join('');
   if ($('loc').dataset.h !== op) { $('loc').innerHTML = op; $('loc').dataset.h = op; } $('loc').value = S.loc;
-  const nt = pv ? `Pratinjau tampilan ${esc(live.view?.name)}, tidak disimpan. <button data-a="back">Kembali</button>` : mode === 'demo' ? 'Data contoh, tidak disimpan. <button data-a="real">Pakai data saya</button>' : mode === 'off' ? 'Penyimpanan tidak bisa diakses. Buka lewat akun Claude yang diundang, lalu muat ulang.' : slow ? 'Data belum bisa dimuat penuh. Cek koneksi internet.' : SA?.trial && role ? 'Mode coba. Data hanya tersimpan di HP ini.' : '';
+  const nt = pv ? `Pratinjau tampilan ${esc(live.view?.name)}, tidak disimpan. <button data-a="back">Kembali</button>` : mode === 'demo' ? 'Data contoh, tidak disimpan. <button data-a="real">Pakai data saya</button>' : mode === 'off' ? 'Penyimpanan tidak bisa diakses. Buka lewat akun Claude yang diundang, lalu muat ulang.' : slow ? 'Data belum bisa dimuat penuh. Cek koneksi internet.' : SA?.trial && role ? 'Mode coba. Data hanya tersimpan di HP ini.' : bdue() ? 'Sudah lebih dari 7 hari tanpa file cadangan. <button data-a="bfile">Simpan sekarang</button>' : '';
   $('note').innerHTML = nt; $('note').hidden = !nt;
   for (const b of document.querySelectorAll('[data-a=catat]')) { b.style.visibility = !role && mode !== 'demo' || mode === 'load' || mode === 'off' || st && !v0 || role === 'none' ? 'hidden' : ''; if (b.closest('aside')) b.lastChild.textContent = st ? 'Catat penjualan' : 'Catat transaksi'; }
   const v = st ? V.cabang : V[page]; charts.clear(); ro.disconnect();
@@ -569,6 +570,9 @@ function draw() {
   if (g.k === 'staff') { const s = data.staff.find(x => x.id === g.id), busyL = data.staff.filter(x => x.on && x.id !== g.id).map(x => x.loc), ls = data.locs.filter(l => !l.off && !busyL.includes(l.id)); if (!ls.some(l => l.id === f.loc)) f.loc = ls[0]?.id || '';
     h = shell(s ? 'Atur karyawan' : 'Tambah karyawan', `${inp('name', 'Nama', {s: 'Tercatat sebagai petugas di setiap penjualannya'})}${ls.length ? sel('loc', 'Cabang yang dipegang', ls.map(l => [l.id, l.name])) : '<div class="err">Semua lokasi sudah dipegang karyawan lain. Tambahkan lokasi dulu di bagian Lokasi.</div>'}<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end">${inp('pin', s?.ph ? 'PIN baru' : 'PIN 6 angka', {ph: s?.ph ? 'Kosongkan jika tetap' : '6 angka', x: 'inputmode="numeric" maxlength="6"'})}<button class="btn" style="min-height:56px;border-radius:16px" data-a="rnd">Buat acak</button></div><div class="f" style="font-size:14px"><p style="margin-bottom:8px">Boleh memberi potongan harga?</p><div class="seg"><button data-a="sdisc" data-v="" aria-pressed="${!f.disc}">Tidak</button><button data-a="sdisc" data-v="1" aria-pressed="${!!f.disc}">Boleh</button></div></div>${s?.uid && !SA ? '<div><p class="sub" style="margin-bottom:8px">PIN ini terhubung ke satu akun Claude. Lepas jika karyawannya berganti atau memakai akun baru.</p><button class="btn" data-a="unlink">Lepas akun</button></div>' : ''}`, `<div class="bt">${s?.on ? '<button class="btn d" data-a="soff">Tutup akses</button>' : ''}${ls.length ? `<button class="btn p" data-a="ssave">${s && !s.on ? 'Buka akses' : 'Simpan'}</button>` : ''}</div>`); }
   if (g.k === 'pin') h = shell('PIN ' + esc(g.name), `<p style="font-size:48px;line-height:56px;font-weight:300;letter-spacing:.08em;color:var(--acc);text-align:center">${esc(g.pin)}</p><p class="sub" style="text-align:center">Catat atau kirim sekarang. PIN tidak bisa dilihat lagi setelah jendela ini ditutup, hanya bisa diganti.</p>`, `<div class="bt"><button class="btn" data-a="cpin">Salin pesan</button><button class="btn p" data-a="shut">Selesai</button></div>`);
+  if (g.k === 'bak') { const x = B.list.find(y => y.id === g.id); if (!x) return shut(); h = shell('Cadangan', `<dl><dt>Waktu</dt><dd>${full(x.at)} ${jam(x.at)}</dd><dt>Produk</dt><dd>${n0(x.n.p)}</dd><dt>Lokasi</dt><dd>${n0(x.n.l)}</dd><dt>Catatan</dt><dd>${n0(x.n.t)}</dd><dt>Ukuran</dt><dd>${bsize(x.size)}</dd></dl>`, `<div class="bt"><button class="btn d" data-a="bdel">Hapus</button><button class="btn" data-a="bfile1">Simpan file</button></div><div class="bt"><button class="btn p" data-a="brest">Pulihkan</button></div>`); }
+  if (g.k === 'rest') { const n = bcount(BR.j.docs), {ops, s} = g.x ? BR.b : BR.a, q = [s.add && `<dt>Ditambahkan</dt><dd>${n0(s.add)}</dd>`, s.chg && `<dt>Diubah</dt><dd>${n0(s.chg)}</dd>`, s.del && `<dt>Dihapus</dt><dd style="color:var(--red)">${n0(s.del)}</dd>`].filter(Boolean).join('');
+    h = shell('Pulihkan data', `<p>Cadangan ${esc(full(BR.j.at))} ${jam(BR.j.at)}<span class="sub" style="display:block">${n0(n.p)} produk, ${n0(n.l)} lokasi, ${n0(n.t)} catatan</span></p><div class="seg"><button data-a="rx" data-v="" aria-pressed="${!g.x}">Isi yang hilang</button><button data-a="rx" data-v="1" aria-pressed="${!!g.x}">Samakan persis</button></div><p class="sub">${g.x ? 'Semua produk, lokasi, dan catatan dikembalikan seperti saat cadangan dibuat. Transaksi setelah waktu itu akan hilang, di semua HP.' : 'Menambahkan kembali data yang hilang. Data yang sekarang ada tidak diubah dan tidak dihapus.'}</p>${ops.length ? `<dl>${q}</dl>` : '<p>Tidak ada yang perlu dipulihkan. Data di server sudah lengkap.</p>'}<p class="sub">PIN tidak ikut dicadangkan. Akses karyawan yang sekarang tidak berubah.</p>`, ops.length ? `<div class="bt"><button class="btn p" data-a="bgo">Pulihkan</button></div>` : `<div class="bt"><button class="btn" data-a="shut">Tutup</button></div>`); }
   if (g.k === 'pf') h = shell(g.id ? 'Ubah produk' : 'Tambah produk', `<div class="two">${sel('cat', 'Jenis barang', CATS.map(c => [c, c]))}${sug('brand', 'Merek', 'Contoh: Goda')}</div><div class="two">${sug('nm', 'Nama', 'Contoh: 005')}${sug('color', 'Warna', 'Contoh: Hitam')}</div><p class="sub" id="fn">${fnTxt()}</p><div class="two">${inp('cost', 'Harga modal', {money: 1})}${inp('price', 'Harga jual', {money: 1})}</div><p class="sub" id="mg">${margin()}</p>${inp('min', 'Batas stok menipis', {money: 1, s: 'Diberi tanda jika total semua lokasi sama atau di bawah angka ini'})}${inp('code', 'Kode barang', {ph: 'Boleh dikosongkan'})}${g.id ? '' : `<div class="two">${inp('init', 'Stok awal', {money: 1})}${sel('iloc', 'Disimpan di', locOpts())}</div>`}`,
     RO ? '' : `<div class="bt">${g.id ? `<button class="btn d" data-a="poff">${P[g.id]?.off ? 'Aktifkan lagi' : used('p', g.id) ? 'Nonaktifkan' : 'Hapus'}</button>` : '<button class="btn" data-a="psave" data-v="1">Simpan, tambah lagi</button>'}<button class="btn p" data-a="psave">Simpan</button></div>`);
   if (g.k === 'loc') h = shell(g.id ? 'Ubah lokasi' : 'Tambah lokasi', `<div class="seg"><button data-a="ltype" data-v="toko" aria-pressed="${f.type === 'toko'}">Toko</button><button data-a="ltype" data-v="gudang" aria-pressed="${f.type === 'gudang'}">Gudang</button></div>${inp('name', 'Nama lokasi', {ph: f.type === 'toko' ? 'Contoh: Aldo Motor Cabang 1' : 'Contoh: Gudang Pusat'})}${inp('addr', 'Alamat', {ph: 'Boleh dikosongkan'})}${f.type === 'toko' ? inp('target', 'Target omzet per bulan', {money: 1, s: 'Dipakai di grafik performa toko'}) : ''}`,
@@ -623,6 +627,12 @@ function saveTx(b) {
 const actions = {
   catat: () => isStaff() ? newTx('jual') : open({k: 'pick'}), shut,
   lock: () => lock(), mypin: () => { if (SA?.trial) return toast('PIN pemilik tetap di mode coba.'); if (mode === 'demo') return toast('Tidak tersedia di data contoh.'); lock(); K.mk = true; K.bad = 0; keypad(); },
+  bfile: async b => { if (b.disabled) return; b.disabled = true; try { const docs = await SA.dump(), at = Date.now(); await dl.save({filename: bname(at), data: JSON.stringify({app: 'aldo-motor', v: 1, at, src: SA.src, docs})}); B.file = at; bset(); toast('File cadangan disimpan di folder Download'); } catch (e) { if (e?.code !== 'declined') toast(e?.code === 'unavailable' ? 'Belum tersambung. Cek internet lalu coba lagi.' : 'File cadangan belum bisa dibuat. Coba lagi.'); } b.disabled = false; paint(); },
+  bpick: () => $('b-file').click(), bsee: e => open({k: 'bak', id: e.dataset.id}), rx: e => { G.x = !!e.dataset.v; draw(); },
+  bfile1: async () => { const x = B.list.find(y => y.id === G.id); try { await dl.save({filename: bname(x.at), data: await idbDo('readonly', (m, d) => d.get(x.id))}); toast('File cadangan disimpan di folder Download'); } catch { toast('File belum bisa disimpan. Coba lagi.'); } },
+  bdel: () => { const id = G.id; ask('Hapus cadangan ini?', 'Hanya salinan di HP ini yang dihapus. Data di server tidak berubah.', 'Hapus', async () => { await idbDo('readwrite', (m, d) => { m.delete(id); d.delete(id); }); await bload(); shut(); paint(); }); },
+  brest: async b => { b.disabled = true; try { await bopen(await idbDo('readonly', (m, d) => d.get(G.id))); } catch (e) { b.disabled = false; fail(e?.code === 'unavailable' ? 'Belum tersambung. Cek internet lalu coba lagi.' : e.message); } },
+  bgo: b => { if (!G.x) return brun(b); ask('Samakan persis dengan cadangan?', `${BR.b.s.del ? n0(BR.b.s.del) + ' data yang dibuat setelah cadangan ini akan hilang di semua HP. ' : ''}Keadaan sekarang disimpan dulu sebagai cadangan di HP ini.`, 'Ya, samakan', async () => { brun(b); }); },
   scode: async () => { try { await copyT(SA.link()); toast('Tautan disalin. Kirim hanya ke orang Anda.'); } catch { toast('Tidak bisa menyalin di perangkat ini.'); } },
   forget: () => ask(SA.trial ? 'Keluar dari mode coba?' : 'Putuskan HP ini?', SA.trial ? 'Data contoh dan semua percobaan di HP ini dihapus.' : 'HP ini berhenti tersambung. Data di server tetap aman, dan bisa disambungkan lagi dengan kode sambung.', SA.trial ? 'Hapus dan keluar' : 'Putuskan', async () => { if (SA.trial) SA.resetTrial(); SA.forget(); for (const k in subs) delete subs[k]; shut(); setTimeout(connect); }),
   rnd: () => { const a = crypto.getRandomValues(new Uint32Array(1))[0]; G.f.pin = String(a % 9e5 + 1e5); $('f-pin').value = G.f.pin; },
@@ -672,6 +682,72 @@ const actions = {
 function reLines() { $('f-lines').innerHTML = fLines(); $('f-res').innerHTML = fFind(); $('f-tot').innerHTML = fTot(); $('err').hidden = true; }
 function reTot(i) { $('f-tot').innerHTML = fTot(); $('err').hidden = true; const d = $('df-' + i); if (d) { const l = G.f.lines[i]; d.textContent = dfTxt(l.q - free(l.p, G.f.loc)); } }
 
+/* ---------- cadangan di HP pemilik ----------
+   Otomatis: satu salinan per hari di penyimpanan browser HP ini, 14 hari terakhir, hanya jika dinyalakan di HP tersebut.
+   File    : .json yang diunduh, bisa dipulihkan di HP mana pun dengan PIN pemilik.
+   PIN tidak ikut dicadangkan. */
+const B = {list: [], on: false, file: 0, err: '', busy: false, ver: -1};
+const bkey = () => 'aldo.cad.' + SA.src;
+const bset = () => { try { localStorage.setItem(bkey(), JSON.stringify({on: B.on, file: B.file})); } catch {} };
+const idb = (() => { let d; return () => d ||= new Promise((ok, no) => { const q = indexedDB.open('aldo-cadangan', 1); q.onupgradeneeded = () => { q.result.createObjectStore('m', {keyPath: 'id'}); q.result.createObjectStore('d'); }; q.onsuccess = () => ok(q.result); q.onerror = () => { d = null; no(q.error); }; }); })();
+const idbDo = async (mode, fn) => { const t = (await idb()).transaction(['m', 'd'], mode); return new Promise((ok, no) => { const q = fn(t.objectStore('m'), t.objectStore('d')); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); }); };
+const bcount = o => { const c = {p: 0, l: 0, t: 0}; for (const p in o) p.startsWith('products/') ? c.p++ : p.startsWith('locations/') ? c.l++ : p.startsWith('staff/') || (c.t += Object.keys(o[p].items || {}).length); return c; };
+const bsize = n => n > 1e6 ? d1(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+async function bload() { if (!SA) return; try { Object.assign(B, {on: false, file: 0}, JSON.parse(localStorage.getItem(bkey()) || '{}')); } catch {} try { B.list = (await idbDo('readonly', m => m.getAll())).filter(x => x.src === SA.src).sort((a, b) => b.at - a.at); B.err = ''; } catch { B.list = []; B.err = 'Browser ini tidak mengizinkan penyimpanan cadangan. Gunakan Simpan file cadangan.'; } }
+async function bsave(kind) {
+  const ver0 = SA.ver, docs = await SA.dump(), at = Date.now(), body = JSON.stringify({app: 'aldo-motor', v: 1, at, src: SA.src, docs}), id = SA.src + '|' + (kind === 'auto' ? iso(at) : kind + at);
+  await idbDo('readwrite', (m, d) => { m.put({id, at, kind, src: SA.src, n: bcount(docs), size: body.length}); d.put(body, id); }); B.ver = Math.max(ver0, SA.ver); await bload();
+  for (const [k, max] of [['auto', 14], ['aman', 3]]) for (const x of B.list.filter(x => x.kind === k).slice(max)) await idbDo('readwrite', (m, d) => { m.delete(x.id); d.delete(x.id); });
+  await bload(); return body;
+}
+async function bauto() {
+  if (!SA || !B.on || B.busy || role !== 'own' || acct !== 'own' || mode !== 'live' || pv || K.on) return;
+  const last = B.list.find(x => x.kind === 'auto'); if (last && iso(last.at) === iso(Date.now()) && (B.ver === SA.ver || Date.now() - last.at < 3e5)) return;
+  B.busy = true; try { await bsave('auto'); if (page === 'kelola' && U.tab === 'data') paint(); } catch {} B.busy = false;
+}
+const bdue = () => SA && !SA.trial && role === 'own' && mode === 'live' && !pv && B.on && data.tx.length && Date.now() - B.file > 7 * 864e5;
+const bname = at => `Aldo Motor cadangan ${iso(at)} ${jam(at)}.json`;
+const canon = v => v && typeof v === 'object' ? Array.isArray(v) ? '[' + v.map(canon) + ']' : '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])) + '}' : JSON.stringify(v ?? null);
+/* rencana pemulihan. exact=false: hanya menambah yang hilang. exact=true: disamakan dengan cadangan.
+   Akses karyawan tidak pernah dikembalikan ke keadaan lama; karyawan yang hilang ditambahkan tanpa PIN. */
+function bplan(cur, bak, exact) {
+  const ops = [], s = {add: 0, chg: 0, del: 0}, have = new Set(); for (const p in cur) for (const id in cur[p].items || {}) have.add(id);
+  for (const p in bak) { const b = bak[p], c = cur[p];
+    if (p.startsWith('staff/')) { if (!c) { ops.push(['set', p, {...b, ph: ''}]); s.add++; } continue; }
+    if (!/^(log|sales)\//.test(p)) { if (!c) { ops.push(['set', p, b]); s.add++; } else if (exact && canon(c) !== canon(b)) { ops.push(['set', p, b]); s.chg++; } continue; }
+    const bi = b.items || {}, ci = c?.items || {}, miss = Object.keys(bi).filter(i => !(i in ci) && (exact || !have.has(i))), diff = exact ? Object.keys(bi).filter(i => i in ci && canon(bi[i]) !== canon(ci[i])) : [], extra = exact ? Object.keys(ci).filter(i => !(i in bi)) : [];
+    s.add += miss.length; s.chg += diff.length; s.del += extra.length;
+    if (exact ? miss.length + diff.length + extra.length : miss.length) ops.push(exact ? ['set', p, b] : [c ? 'update' : 'set', p, {items: Object.fromEntries(miss.map(i => [i, bi[i]]))}]);
+  }
+  if (exact) for (const p in cur) if (!(p in bak) && !p.startsWith('staff/')) { ops.push(['delete', p]); s.del += /^(log|sales)\//.test(p) ? Object.keys(cur[p].items || {}).length : 1; }
+  return {ops, s};
+}
+function bparse(t) {
+  let j; try { j = JSON.parse(t); } catch { throw Error('File ini bukan cadangan Aldo Motor.'); }
+  if (j?.app !== 'aldo-motor' || !j.docs || typeof j.docs !== 'object') throw Error('File ini bukan cadangan Aldo Motor.');
+  if (j.v !== 1) throw Error('Cadangan ini dibuat oleh versi aplikasi yang lebih baru.');
+  if (j.src === 'coba' && !SA.trial) throw Error('Ini cadangan dari mode coba, tidak bisa dimasukkan ke data asli.');
+  for (const p in j.docs) if (!/^(locations|products|staff|log)\/[\w-]{1,80}$|^sales\/[\w-]{1,60}\/log\/[\w-]{1,80}$/.test(p) || !j.docs[p] || typeof j.docs[p] !== 'object' || Array.isArray(j.docs[p])) throw Error('Isi cadangan rusak, tidak ada yang diubah.');
+  return j;
+}
+async function bopen(body) { const j = bparse(body), cur = await SA.dump(); BR = {j, a: bplan(cur, j.docs, false), b: bplan(cur, j.docs, true)}; open({k: 'rest', x: false}); }
+let BR = null;
+async function brun(b) {
+  const exact = G.x, back = b.textContent; if (b.disabled) return; b.disabled = true; dlg.querySelectorAll('[data-a=rx],[data-a=shut]').forEach(e => e.disabled = true);
+  try {
+    b.textContent = 'Menyiapkan…'; try { await bsave('aman'); } catch (e) { if (exact || e?.code) throw e; }
+    const {ops} = bplan(await SA.dump(), BR.j.docs, exact); let i = 0;
+    for (const [op, p, d] of ops) { b.textContent = `Memulihkan ${++i} dari ${ops.length}`; await tryW(() => SA.write(op, p, d)); }
+    await SA.refresh(); shut(); toast('Data berhasil dipulihkan'); await bload(); paint(true);
+  } catch (e) { if (G?.k === 'rest') { b.disabled = false; b.textContent = back; dlg.querySelectorAll('[data-a=rx],[data-a=shut]').forEach(x => x.disabled = false); fail('Pemulihan belum selesai. Cek internet lalu tekan Pulihkan lagi, aman diulang.'); } }
+}
+const bcard = () => { const x = B.list[0], k = {auto: 'Otomatis', man: 'Manual', aman: 'Sebelum pemulihan'};
+  return `<section class="card stack0"><div><h2>Cadangan di HP ini</h2><p class="sub" style="margin-top:8px">Berisi semua produk, stok, penjualan, dan data pembeli. Simpan hanya di HP Anda sendiri.</p></div>
+  <label class="tg"><span>Cadangkan otomatis setiap hari<span class="sub" style="display:block">${B.on ? x ? 'Terakhir ' + dm(x.at) + ' ' + jam(x.at) : 'Menyiapkan cadangan pertama' : 'Nyalakan hanya di HP pemilik'}</span></span><input type="checkbox" role="switch" id="b-auto" ${B.on ? 'checked' : ''} ${B.err ? 'disabled' : ''}></label>${B.err ? `<p class="err">${B.err}</p>` : ''}
+  <div class="bb"><button class="btn p" data-a="bfile">${ic('down')}Simpan file cadangan</button><button class="btn" data-a="bpick">Pulihkan dari file</button></div><input type="file" id="b-file" accept=".json,application/json" hidden>
+  <p class="sub">${B.file ? 'File terakhir disimpan ' + dm(B.file) + ' ' + jam(B.file) + '.' : 'Belum pernah menyimpan file.'} File masuk ke folder Download dan tetap ada walau aplikasi atau data browser dihapus.</p></section>
+  ${B.list.length ? `<section class="card"><div class="hd"><h2>Cadangan tersimpan</h2></div>${B.list.map(x => `<button class="row" data-a="bsee" data-id="${esc(x.id)}"><span class="m"><span class="t">${full(x.at)}</span><span class="sub" style="display:block">${k[x.kind] || ''}, ${jam(x.at)}, ${n0(x.n.t)} catatan, ${bsize(x.size)}</span></span>${ic('go')}</button>`).join('')}</section>` : ''}`; };
+
 /* ---------- Excel ---------- */
 const four = p => ['brand', 'nm', 'color'].map(k => F[k].get(p));
 async function xls(k, b) {
@@ -720,6 +796,8 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.u) { U[t.dataset.u] = t.value; U.n = 60; paint(true); $(t.id)?.focus({preventScroll: true}); return; }
   if (t.id === 'loc') { S.loc = t.value; keep(); U.n = 60; paint(); }
+  if (t.id === 'b-auto') { B.on = t.checked; bset(); if (B.on) { navigator.storage?.persist?.().catch(() => {}); B.ver = -1; bauto(); } paint(); return; }
+  if (t.id === 'b-file' && t.files[0]) { const f = t.files[0]; t.value = ''; (f.size > 1e8 ? Promise.reject(Error('File terlalu besar.')) : f.text()).then(bopen).catch(e => toast(e?.code === 'unavailable' ? 'Belum tersambung. Cek internet lalu coba lagi.' : e.message)); return; }
   if (t.id === 'from' || t.id === 'to') { S[t.id] = t.value; keep(); paint(); }
   if (G?.k === 'form' && t.id === 'f-loc') { if (G.f.to === G.f.loc) G.f.to = locOpts(G.f.loc)[0]?.[0] || ''; if (G.f.t === 'opname') G.f.lines.forEach(l => l.q = free(l.p, G.f.loc)); draw(); }
 });

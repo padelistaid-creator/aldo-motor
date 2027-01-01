@@ -60,6 +60,10 @@ const SA = window.ALDO = {
   rpc: (fn, a = {}) => cfg?.coba ? local(fn, a) : remote(fn, a),
   async status() { SA.ready = null; const s = await SA.rpc('status'); SA.ready = !!s.siap; return SA.ready; },
   async enter(fn, pin) { const r = await SA.rpc(fn, fn === 'login' ? {pin, dev} : {pin}); if (r.err) return r; const k = r.role + r.id; if (token) SA.rpc('logout', {token}).catch(() => {}); token = r.token; SA.ready = true; if (k !== who) { who = k; since = 0; store = {}; subs = []; first = false; } clearInterval(timer); timer = setInterval(() => document.hidden || sync(), 8000); return r; },
+  // cadangan: salinan lengkap semua dokumen, hanya berhasil jika data terbaru sudah diambil
+  async dump() { await busy; await pull(); const o = {}; for (const p in store) if (/^(locations|products|staff|log|sales)\//.test(p) && store[p]) o[p] = store[p]; return JSON.parse(JSON.stringify(o)); },
+  get ver() { return since; }, get src() { return cfg?.coba ? 'coba' : cfg?.u || ''; },
+  write: (op, path, data = null) => SA.rpc('write', {token, op, path, data}), refresh: () => fresh(),
   setPin: (id, pin) => SA.rpc('set_pin', {token, id, pin}),
   out() { clearInterval(timer); token = who = ''; store = {}; subs = []; since = 0; first = false; },
   code: () => 'ALDO-' + btoa(JSON.stringify([cfg.u, cfg.k])).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_'),
