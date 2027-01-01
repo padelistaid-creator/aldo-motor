@@ -50,7 +50,7 @@ const T = {
   pindah: {n: 'Pindah lokasi', d: 'Dari gudang ke toko, atau antar toko'},
   opname: {n: 'Stok opname', d: 'Samakan catatan dengan hitungan fisik'}
 };
-const PAGES = [['beranda', 'Beranda', 'home'], ['stok', 'Stok', 'box'], ['riwayat', 'Riwayat', 'log'], ['laporan', 'Laporan', 'rep'], ['performa', 'Performa toko', 'chart'], ['kelola', 'Kelola', 'gear']];
+const PAGES = [['beranda', 'Beranda', 'home'], ['stok', 'Stok', 'box'], ['riwayat', 'Riwayat', 'log'], ['laporan', 'Laporan', 'rep'], ['peringkat', 'Peringkat', 'rank'], ['performa', 'Performa toko', 'chart'], ['kelola', 'Kelola', 'gear']];
 const PER = [['hari', 'Hari ini'], ['7', '7 hari'], ['30', '30 hari'], ['bulan', 'Bulan ini'], ['lalu', 'Bulan lalu'], ['tahun', 'Tahun ini'], ['custom', 'Pilih tanggal']];
 
 /* ---------- keadaan ---------- */
@@ -59,7 +59,7 @@ try { Object.assign(S, JSON.parse(localStorage.getItem('aldo.s') || '{}')); } ca
 S.dev ||= Math.random().toString(36).slice(2, 8);
 const keep = () => { try { localStorage.setItem('aldo.s', JSON.stringify(S)); } catch {} };
 keep();
-const U = {q: '', cat: '', brand: '', nm: '', type: '', color: '', grp: '', by: 'cat', st: '', type: '', n: 60, tab: 'produk'};
+const U = {q: '', cat: '', brand: '', nm: '', type: '', color: '', grp: '', st: '', type: '', n: 60, tab: 'produk'};
 const RO = false; let mode = 'load', db = null, dl = null, slow = false, G = null, page = 'beranda';
 let live = {locs: [], prods: [], staff: [], join: [], views: {}, docs: {}, got: {}, fresh: {}, view: null, disc: 0}, data = {locs: [], prods: [], tx: [], staff: [], join: []};
 /* acct: jenis akun Claude (own/staff/none), ditentukan server. role: tampilan yang dibuka oleh PIN. */
@@ -371,7 +371,20 @@ const row = x => {
 };
 const chips = (key, opts, cur) => `<div class="chips" role="group">${opts.map(([v, n]) => `<button data-a="chip" data-k="${key}" data-v="${esc(v)}" aria-pressed="${cur === v}">${esc(n)}</button>`).join('')}</div>`;
 const perBar = () => chips('per', PER, S.per) + (S.per === 'custom' ? `<div class="dates"><label class="f">Dari<input type="date" id="from" value="${esc(S.from)}"></label><label class="f">Sampai<input type="date" id="to" value="${esc(S.to)}"></label></div>` : '');
-const repTabs = () => `<div class="seg" style="margin-bottom:16px;max-width:448px"><button data-a="go" data-v="laporan" aria-pressed="${page === 'laporan'}">Penjualan</button><button data-a="go" data-v="performa" aria-pressed="${page === 'performa'}">Performa toko</button></div>`;
+const repTabs = () => `<div class="seg" style="margin-bottom:16px;max-width:560px">${[['laporan', 'Penjualan'], ['peringkat', 'Peringkat'], ['performa', 'Performa']].map(([k, n]) => `<button data-a="go" data-v="${k}" aria-pressed="${page === k}">${n}</button>`).join('')}</div>`;
+/* Peringkat penjualan: dikelompokkan per merek, warna, nama/tipe, jenis, atau barang, dengan saringan silang */
+const RK = [['brand', 'Merek'], ['color', 'Warna'], ['nm', 'Nama / tipe'], ['cat', 'Jenis'], ['item', 'Barang']], RM = [['unit', 'Unit'], ['omzet', 'Omzet'], ['laba', 'Laba']], RF = ['cat', 'brand', 'nm', 'color'];
+const U2 = {by: 'brand', m: 'unit', cat: '', brand: '', nm: '', color: ''};
+const rpass = (p, but) => RF.every(k => k === but || !U2[k] || F[k].get(p) === U2[k]);
+function ranking(a, b) {
+  const m = {}, t = {unit: 0, omzet: 0, laba: 0};
+  for (const x of sales(a, b)) { const g = x.lines.reduce((s, l) => s + l.q * l.pr, 0) || 1; for (const l of x.lines) {
+    const p = P[l.p] || {name: l.n}; if (!rpass(p)) continue; const k = U2.by === 'item' ? p.name : F[U2.by].get(p), v = l.q * l.pr * (1 - (x.disc || 0) / g), o = m[k] ||= {k, p: l.p, unit: 0, omzet: 0, laba: 0}, lb = v - l.q * (l.c || 0);
+    o.unit += l.q; o.omzet += v; o.laba += lb; t.unit += l.q; t.omzet += v; t.laba += lb; } }
+  return {t, rows: Object.values(m).sort((x, y) => !x.k - !y.k || y[U2.m] - x[U2.m] || y.omzet - x.omzet)};
+}
+const rval = (v, m = U2.m) => m === 'unit' ? n0(v) + ' unit' : 'Rp\u00a0' + cp(v);
+const rfil = () => { const act = RF.some(k => U2[k]), ps = data.prods; return `<div class="fl fr">${RF.filter(k => k !== U2.by).map(k => { const n = F[k].n, o = [...new Set(ps.filter(p => rpass(p, k)).map(F[k].get).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id', {numeric: true})); if (U2[k] && !o.includes(U2[k])) o.unshift(U2[k]); return `<select id="r-${k}" data-r="${k}" aria-label="Saring menurut ${n.toLowerCase()}" class="${U2[k] ? 'on' : ''}" ${o.length ? '' : 'disabled'}><option value="">${n}</option>${o.map(v => `<option ${U2[k] === v ? 'selected' : ''} value="${esc(v)}">${esc(v)}</option>`).join('')}</select>`; }).join('')}</div>${act ? '<button class="lnk" style="margin:-8px 0 8px" data-a="rclr">Hapus semua filter</button>' : ''}`; };
 const FK = FIELDS.map(f => f[0]), pass = (p, but) => FK.every(k => k === but || !U[k] || F[k].get(p) === U[k]);
 const filters = (ps, st) => { const act = [...FK, 'st'].some(k => U[k]);
   return `<div class="fl">${FIELDS.map(([k, n]) => { const o = [...new Set(ps.filter(p => pass(p, k)).map(F[k].get).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id', {numeric: true})); if (U[k] && !o.includes(U[k])) o.unshift(U[k]); return `<select id="u-${k}" data-u="${k}" aria-label="Saring menurut ${n.toLowerCase()}" class="${U[k] ? 'on' : ''}" ${o.length ? '' : 'disabled'}><option value="">${n}</option>${o.map(v => `<option ${U[k] === v ? 'selected' : ''} value="${esc(v)}">${esc(v)}</option>`).join('')}</select>`; }).join('')}<select id="u-st" data-u="st" aria-label="Saring menurut stok" class="${U.st ? 'on' : ''}"><option value="">Stok</option>${st.map(([v, n]) => `<option ${U.st === v ? 'selected' : ''} value="${v}">${n}</option>`).join('')}</select></div>${act ? '<button class="lnk" style="margin:-8px 0 8px" data-a="clr">Hapus semua filter</button>' : ''}`; };
@@ -431,13 +444,23 @@ const V = {
     body() {
       const r = range(), xs = sales(r.a, r.b), k = sum(xs), w = sum(sales(r.pa, r.pb)), ps = byProd(xs), vs = 'dari sebelumnya';
       const pays = [...group(xs, x => x.pay || 'Lainnya')].map(([n, v]) => ({n, v: sum(v).omzet, s: v.length + ' transaksi'})).sort((a, b) => b.v - a.v);
-      const cats = [...group(xs.flatMap(x => { const g = x.lines.reduce((s, l) => s + l.q * l.pr, 0) || 1; return x.lines.map(l => ({c: F[U.by].get(P[l.p]) || 'Belum diisi', v: l.q * l.pr * (1 - (x.disc || 0) / g), q: l.q})); }), o => o.c)].map(([n, v]) => ({n, v: v.reduce((s, o) => s + o.v, 0), s: n0(v.reduce((s, o) => s + o.q, 0)) + ' unit'})).sort((a, b) => b.v - a.v).slice(0, 12);
       const shops = [...group(xs, x => x.loc)].map(([l, v]) => ({l, ...sum(v)})).sort((a, b) => b.omzet - a.omzet);
       return `<div class="stack0"><section class="card"><p class="sub" style="margin-bottom:16px">${esc(r.txt)}${S.loc ? ', ' + esc(lname(S.loc)) : ', semua toko'}</p><div class="kpi"><div><span class="sub">Omzet</span><b>${big(k.omzet)}</b>${delta(k.omzet, w.omzet, vs)}</div><div><span class="sub">Laba kotor</span><b>${big(k.laba)}</b>${k.omzet ? `<span class="sub">Margin ${d1(k.laba / k.omzet * 100)}%</span>` : ''}</div><div><span class="sub">Unit terjual</span><b>${n0(k.unit)}</b>${delta(k.unit, w.unit, vs)}</div><div><span class="sub">Transaksi</span><b>${n0(k.n)}</b>${k.n ? `<span class="sub">Rata-rata Rp ${cp(k.omzet / k.n)}</span>` : ''}</div></div></section>
       ${!xs.length ? `<section class="card">${none('Belum ada penjualan', 'Tidak ada penjualan pada periode ini.', '<button class="btn a" data-a="new" data-v="jual">Catat penjualan</button>')}</section>` : `<section class="card"><div class="hd"><h2>Omzet per ${r.n <= 45 ? 'hari' : r.n <= 190 ? 'minggu' : 'bulan'}</h2></div>${chart(series(xs, r.a, r.b), {h: 240})}</section>
-      <section class="card"><div class="hd"><h2>Per barang</h2></div><div class="scroll"><table><thead><tr><th>Barang</th><th class="r">Unit</th><th class="r">Omzet</th><th class="r">Laba</th></tr></thead><tbody>${ps.slice(0, 30).map(o => `<tr><td>${esc(o.name)}</td><td class="r num">${n0(o.unit)}</td><td class="r num">${cp(o.omzet)}</td><td class="r num">${cp(o.laba)}</td></tr>`).join('')}</tbody></table></div>${ps.length > 30 ? '<p class="sub" style="margin-top:8px">Menampilkan 30 teratas. Daftar lengkap ada di file Excel.</p>' : ''}</section>
+      <section class="card"><div class="hd"><h2>Per barang</h2><a href="#peringkat">Lihat peringkat</a></div><div class="scroll"><table><thead><tr><th>Barang</th><th class="r">Unit</th><th class="r">Omzet</th><th class="r">Laba</th></tr></thead><tbody>${ps.slice(0, 30).map(o => `<tr><td>${esc(o.name)}</td><td class="r num">${n0(o.unit)}</td><td class="r num">${cp(o.omzet)}</td><td class="r num">${cp(o.laba)}</td></tr>`).join('')}</tbody></table></div>${ps.length > 30 ? '<p class="sub" style="margin-top:8px">Menampilkan 30 teratas. Daftar lengkap ada di file Excel.</p>' : ''}</section>
       ${S.loc ? '' : `<section class="card"><div class="hd"><h2>Per toko</h2></div><div class="scroll"><table><thead><tr><th>Toko</th><th class="r">Unit</th><th class="r">Omzet</th><th class="r">Laba</th></tr></thead><tbody>${shops.map(o => `<tr><td>${esc(lname(o.l))}</td><td class="r num">${n0(o.unit)}</td><td class="r num">${cp(o.omzet)}</td><td class="r num">${cp(o.laba)}</td></tr>`).join('')}</tbody></table></div></section>`}
-      <div class="g2"><section class="card"><div class="hd"><h2>Omzet per ${F[U.by].n.toLowerCase()}</h2></div>${chips('by', FIELDS.map(([k, n]) => [k, n]), U.by)}${bars(cats)}</section><section class="card"><div class="hd"><h2>Cara bayar</h2></div>${bars(pays)}</section></div>`}</div>`;
+      <section class="card"><div class="hd"><h2>Cara bayar</h2></div>${bars(pays)}</section>`}</div>`;
+    }
+  },
+  peringkat: {
+    head: () => H('Peringkat', xl('peringkat')) + repTabs() + perBar() + `<p class="sub" style="margin-bottom:8px">Peringkat berdasarkan</p><div class="chips" role="group">${RK.map(([k, n]) => `<button data-a="rby" data-v="${k}" aria-pressed="${U2.by === k}">${n}</button>`).join('')}</div>` + rfil(),
+    body() {
+      const r = range(), now = ranking(r.a, r.b), was = ranking(r.pa, r.pb), T0 = now.t[U2.m], named = now.rows.filter(o => o.k), mx = Math.max(1, ...now.rows.map(o => o[U2.m])), old = new Map(was.rows.filter(o => o.k).map((o, i) => [o.k, i + 1])), lab = RK.find(x => x[0] === U2.by)[1], sel = RF.filter(k => U2[k]).map(k => U2[k]).join(', '), top = named[0];
+      const empty = now.rows.find(o => !o.k), mv = (k, i) => { const w = old.get(k); return !was.rows.length ? '' : !w ? '<span class="dl up">Baru</span>' : w === i ? '<span class="sub">Tetap</span>' : `<span class="dl ${w > i ? 'up' : 'dn'}">${w > i ? '▲' : '▼'} ${Math.abs(w - i)}</span>`; };
+      return `<div class="stack0"><section class="card"><p class="sub">${esc(r.txt)}${S.loc ? ', ' + esc(lname(S.loc)) : ', semua toko'}${sel ? '. Saringan: ' + esc(sel) : ''}</p><h2 style="font-size:24px;line-height:32px;font-weight:300;letter-spacing:-.02em;margin:8px 0 24px">${top && T0 > 0 ? `${esc(top.k)} teratas dengan ${d1(top[U2.m] / T0 * 100)}% dari ${{unit: 'unit terjual', omzet: 'omzet', laba: 'laba'}[U2.m]}` : now.rows.length ? `${esc(lab)} belum diisi di produk` : 'Belum ada penjualan'}</h2>
+      <div class="seg" style="max-width:360px;margin-bottom:8px">${RM.map(([k, n]) => `<button data-a="rm" data-v="${k}" aria-pressed="${U2.m === k}">${n}</button>`).join('')}</div>
+      ${now.rows.length ? `<div class="rk">${now.rows.slice(0, U.n).map((o, i) => { const c = o.k ? 'button' : 'div'; return `<${c} class="rr ${i < 3 && o.k ? 'hi' : ''}" ${o.k ? `data-a="rgo" data-v="${esc(o.k)}" data-id="${esc(o.p)}"` : ''} style="--i:${Math.min(i, 12)}"><span class="no">${o.k ? i + 1 : ''}</span><span class="rb"><span class="rt"><span>${U2.by === 'color' ? dot({color: o.k}) : U2.by === 'item' ? dot(P[o.p] || {}) : ''}${o.k ? esc(o.k) : 'Belum diisi'}</span><span>${rval(o[U2.m])}</span></span><span class="trk"><i style="width:${Math.max(0, o[U2.m] / mx * 100)}%"></i></span><span class="rs"><span class="sub">${RM.filter(x => x[0] !== U2.m).map(x => x[0] === 'laba' ? 'Laba ' + rval(o.laba, 'laba') : rval(o[x[0]], x[0])).join(', ')}</span>${o.k ? mv(o.k, i + 1) : ''}</span></span></${c}>`; }).join('')}</div>${now.rows.length > U.n ? '<button class="btn" style="width:100%;margin-top:16px" data-a="more">Tampilkan lagi</button>' : ''}` : none('Belum ada penjualan', sel ? 'Tidak ada penjualan dengan saringan ini. Coba hapus filter atau ganti periode.' : 'Tidak ada penjualan pada periode ini.')}</section>
+      ${now.rows.length ? `<p class="sub">${U2.by === 'item' ? 'Ketuk barang untuk melihat kartu stoknya.' : `Ketuk salah satu untuk melihat rinciannya.`}${was.rows.length ? ' Panah menunjukkan naik atau turun peringkat dari periode sebelumnya.' : ''}${empty ? ` "Belum diisi" berarti ${lab.toLowerCase()} produknya kosong. Lengkapi di Kelola, bagian Produk.` : ''}</p>` : ''}</div>`;
     }
   },
   performa: {
@@ -489,7 +512,7 @@ function setup() {
 /* ---------- melukis halaman ---------- */
 function paint(all) {
   const st = isStaff(), v0 = st ? live.view : 0; document.body.classList.toggle('staff', st || role === 'none');
-  const N = p => PAGES.filter(p).map(([k, n, i]) => `<a href="#${k}" ${page === k || k === 'laporan' && page === 'performa' && innerWidth < 960 ? 'aria-current="page"' : ''}>${ic(i)}${n}</a>`);
+  const N = p => PAGES.filter(p).map(([k, n, i]) => `<a href="#${k}" ${page === k || k === 'laporan' && ['performa', 'peringkat'].includes(page) && innerWidth < 960 ? 'aria-current="page"' : ''}>${ic(i)}${n}</a>`);
   if (st || role === 'none') { $('nav').innerHTML = v0 ? `<a href="#" aria-current="page">${ic('box')}Stok</a><button data-a="catat">${ic('plus')}Catat penjualan</button>` : ''; $('nav').hidden = !v0; $('side').innerHTML = v0 ? `<a href="#" aria-current="page">${ic('box')}Stok cabang</a>${pv ? '' : `<button data-a="lock">${ic('lock')}Kunci</button>`}` : ''; }
   else if (all) { $('nav').hidden = false; const a = N(x => ['beranda', 'stok', 'riwayat', 'laporan'].includes(x[0])); a.splice(2, 0, `<button data-a="catat">${ic('plus')}Catat transaksi</button>`); $('nav').innerHTML = a.join(''); $('side').innerHTML = N(() => 1).join('') + (K.open ? `<button data-a="lock">${ic('lock')}Kunci</button>` : ''); }
   $('klk').hidden = !st || !!pv;
@@ -510,6 +533,7 @@ function paint(all) {
   if (all) document.querySelectorAll('.chips [aria-pressed=true]').forEach(b => { const c = b.parentNode; if (b.offsetLeft + b.offsetWidth > c.clientWidth) c.scrollLeft = b.offsetLeft - c.offsetLeft - 40; });
   if (G && ['tx', 'prod'].includes(G.k)) draw();
 }
+const repaint = () => { const sc = [...document.querySelectorAll('.chips')].map(c => c.scrollLeft); paint(true); document.querySelectorAll('.chips').forEach((c, i) => c.scrollLeft = sc[i] ?? 0); };
 function route() { if (SA && /^#ALDO-/i.test(location.hash)) return; if (acct && !role && mode !== 'demo') return paint(true); const h = location.hash.slice(1), p = V[h] && h !== 'cabang' ? h : 'beranda'; if (p !== page) { U.q = ''; U.n = 60; } page = p; if (isStaff()) page = 'beranda'; paint(true); scrollTo(0, 0); }
 
 /* ---------- dialog ---------- */
@@ -573,7 +597,7 @@ function draw() {
   if (g.k === 'bak') { const x = B.list.find(y => y.id === g.id); if (!x) return shut(); h = shell('Cadangan', `<dl><dt>Waktu</dt><dd>${full(x.at)} ${jam(x.at)}</dd><dt>Produk</dt><dd>${n0(x.n.p)}</dd><dt>Lokasi</dt><dd>${n0(x.n.l)}</dd><dt>Catatan</dt><dd>${n0(x.n.t)}</dd><dt>Ukuran</dt><dd>${bsize(x.size)}</dd></dl>`, `<div class="bt"><button class="btn d" data-a="bdel">Hapus</button><button class="btn" data-a="bfile1">Simpan file</button></div><div class="bt"><button class="btn p" data-a="brest">Pulihkan</button></div>`); }
   if (g.k === 'rest') { const n = bcount(BR.j.docs), {ops, s} = g.x ? BR.b : BR.a, q = [s.add && `<dt>Ditambahkan</dt><dd>${n0(s.add)}</dd>`, s.chg && `<dt>Diubah</dt><dd>${n0(s.chg)}</dd>`, s.del && `<dt>Dihapus</dt><dd style="color:var(--red)">${n0(s.del)}</dd>`].filter(Boolean).join('');
     h = shell('Pulihkan data', `<p>Cadangan ${esc(full(BR.j.at))} ${jam(BR.j.at)}<span class="sub" style="display:block">${n0(n.p)} produk, ${n0(n.l)} lokasi, ${n0(n.t)} catatan</span></p><div class="seg"><button data-a="rx" data-v="" aria-pressed="${!g.x}">Isi yang hilang</button><button data-a="rx" data-v="1" aria-pressed="${!!g.x}">Samakan persis</button></div><p class="sub">${g.x ? 'Semua produk, lokasi, dan catatan dikembalikan seperti saat cadangan dibuat. Transaksi setelah waktu itu akan hilang, di semua HP.' : 'Menambahkan kembali data yang hilang. Data yang sekarang ada tidak diubah dan tidak dihapus.'}</p>${ops.length ? `<dl>${q}</dl>` : '<p>Tidak ada yang perlu dipulihkan. Data di server sudah lengkap.</p>'}<p class="sub">PIN tidak ikut dicadangkan. Akses karyawan yang sekarang tidak berubah.</p>`, ops.length ? `<div class="bt"><button class="btn p" data-a="bgo">Pulihkan</button></div>` : `<div class="bt"><button class="btn" data-a="shut">Tutup</button></div>`); }
-  if (g.k === 'pf') h = shell(g.id ? 'Ubah produk' : 'Tambah produk', `<div class="two">${sel('cat', 'Jenis barang', CATS.map(c => [c, c]))}${sug('brand', 'Merek', 'Contoh: Goda')}</div><div class="two">${sug('nm', 'Nama', 'Contoh: 005')}${sug('color', 'Warna', 'Contoh: Hitam')}</div><p class="sub" id="fn">${fnTxt()}</p><div class="two">${inp('cost', 'Harga modal', {money: 1})}${inp('price', 'Harga jual', {money: 1})}</div><p class="sub" id="mg">${margin()}</p>${inp('min', 'Batas stok menipis', {money: 1, s: 'Diberi tanda jika total semua lokasi sama atau di bawah angka ini'})}${inp('code', 'Kode barang', {ph: 'Boleh dikosongkan'})}${g.id ? '' : `<div class="two">${inp('init', 'Stok awal', {money: 1})}${sel('iloc', 'Disimpan di', locOpts())}</div>`}`,
+  if (g.k === 'pf') h = shell(g.id ? 'Ubah produk' : 'Tambah produk', `<div class="two">${sel('cat', 'Jenis barang', CATS.map(c => [c, c]))}${sug('brand', 'Merek', 'Contoh: Goda')}</div><div class="two">${sug('nm', 'Nama / tipe', 'Contoh: 005')}${sug('color', 'Warna', 'Contoh: Hitam')}</div><p class="sub" id="fn">${fnTxt()}</p><div class="two">${inp('cost', 'Harga modal', {money: 1})}${inp('price', 'Harga jual', {money: 1})}</div><p class="sub" id="mg">${margin()}</p>${inp('min', 'Batas stok menipis', {money: 1, s: 'Diberi tanda jika total semua lokasi sama atau di bawah angka ini'})}${inp('code', 'Kode barang', {ph: 'Boleh dikosongkan'})}${g.id ? '' : `<div class="two">${inp('init', 'Stok awal', {money: 1})}${sel('iloc', 'Disimpan di', locOpts())}</div>`}`,
     RO ? '' : `<div class="bt">${g.id ? `<button class="btn d" data-a="poff">${P[g.id]?.off ? 'Aktifkan lagi' : used('p', g.id) ? 'Nonaktifkan' : 'Hapus'}</button>` : '<button class="btn" data-a="psave" data-v="1">Simpan, tambah lagi</button>'}<button class="btn p" data-a="psave">Simpan</button></div>`);
   if (g.k === 'loc') h = shell(g.id ? 'Ubah lokasi' : 'Tambah lokasi', `<div class="seg"><button data-a="ltype" data-v="toko" aria-pressed="${f.type === 'toko'}">Toko</button><button data-a="ltype" data-v="gudang" aria-pressed="${f.type === 'gudang'}">Gudang</button></div>${inp('name', 'Nama lokasi', {ph: f.type === 'toko' ? 'Contoh: Aldo Motor Cabang 1' : 'Contoh: Gudang Pusat'})}${inp('addr', 'Alamat', {ph: 'Boleh dikosongkan'})}${f.type === 'toko' ? inp('target', 'Target omzet per bulan', {money: 1, s: 'Dipakai di grafik performa toko'}) : ''}`,
     RO ? '' : `<div class="bt">${g.id ? `<button class="btn d" data-a="loff">${L[g.id]?.off ? 'Aktifkan lagi' : used('l', g.id) ? 'Nonaktifkan' : 'Hapus'}</button>` : '<button class="btn" data-a="lsave" data-v="1">Simpan, tambah lagi</button>'}<button class="btn p" data-a="lsave">Simpan</button></div>`);
@@ -651,9 +675,11 @@ const actions = {
   back: () => { shut(); role = 'own'; slot = ''; live.view = null; mode = pv.mode; S.loc = pv.loc; data = pv.data; U.q = U.st = ''; for (const k of FK) U[k] = ''; pv = null; if (mode === 'demo') index(); else { fromLive(); publish(); } paint(true); }, new: e => newTx(e.dataset.v, e.dataset.p),
   tx: e => open({k: 'tx', id: e.dataset.id}), prod: e => open({k: 'prod', id: e.dataset.id}),
   go: e => location.hash = e.dataset.v, low: () => { U.st = 'tipis'; if (!actP().some(p => stat(p) === 'tipis')) U.st = 'habis'; location.hash = 'stok'; },
+  rby: e => { U2.by = e.dataset.v; if (U2[U2.by]) U2[U2.by] = ''; U.n = 60; repaint(); }, rm: e => { U2.m = e.dataset.v; paint(); }, rclr: () => { for (const k of RF) U2[k] = ''; U.n = 60; repaint(); },
+  rgo: e => { if (U2.by === 'item') return open({k: 'prod', id: e.dataset.id}); U2[U2.by] = e.dataset.v; U2.by = ['brand', 'nm', 'color'].find(k => !U2[k]) || 'item'; U.n = 60; repaint(); },
   clr: () => { for (const k of [...FK, 'st']) U[k] = ''; U.n = 60; paint(true); },
   more: () => { U.n += 60; paint(); },
-  chip: e => { const {k, v} = e.dataset; if (k === 'per') { S.per = v; if (v === 'custom' && !S.from) { S.from = iso(add(day0(), -29)); S.to = iso(Date.now()); } keep(); } else U[k] = v; if (k === 'tab') U.q = ''; U.n = 60; const sc = [...document.querySelectorAll('.chips')].map(c => c.scrollLeft); paint(true); document.querySelectorAll('.chips').forEach((c, i) => c.scrollLeft = sc[i] ?? 0); },
+  chip: e => { const {k, v} = e.dataset; if (k === 'per') { S.per = v; if (v === 'custom' && !S.from) { S.from = iso(add(day0(), -29)); S.to = iso(Date.now()); } keep(); } else U[k] = v; if (k === 'tab') U.q = ''; U.n = 60; repaint(); },
   lnew: e => { G.f.lines.push(line(e.dataset.id, G.f.t, G.f.loc)); G.q = ''; $('f-q').value = ''; $('f-q').placeholder = 'Tambah barang lain'; reLines(); },
   ldel: e => { G.f.lines.splice(+e.dataset.i, 1); reLines(); }, lq: e => { const l = G.f.lines[+e.dataset.i]; l.q = Math.max(G.f.t === 'opname' ? 0 : 1, (+l.q || 0) + +e.dataset.v); $('l-q-' + e.dataset.i).value = l.q; reTot(+e.dataset.i); },
   save: saveTx,
@@ -755,10 +781,11 @@ async function xls(k, b) {
   const hist = xs => [['Nomor', 'Waktu', 'Jenis', 'Lokasi', 'Ke', 'Barang', 'Merek', 'Nama', 'Warna', 'Nomor rangka', 'Unit', 'Harga', 'Modal', 'Potongan nota', 'Cara bayar', 'Pembeli', 'Nomor HP', 'Supplier / alasan', 'Petugas', 'Catatan', 'Status'], ...xs.flatMap(x => x.lines.map((l, i) => [nota(x), tm(x.at), T[x.t].n, lname(x.loc), x.to ? lname(x.to) : '', P[l.p]?.name || l.n, ...four(P[l.p]), l.sn || '', l.q, l.pr, l.c, i ? 0 : x.disc || 0, x.pay || '', x.cust || '', x.phone || '', x.ref || x.why || '', x.by || '', x.note || '', x.void ? 'Dibatalkan' : '']))];
   if (k === 'stok' || k === 'semua') W.Stok = [['Merek', 'Nama', 'Warna', 'Jenis', 'Kode', ...data.locs.map(l => l.name), 'Total', 'Harga modal', 'Harga jual', 'Nilai modal'], ...data.prods.map(p => [...four(p), p.cat, p.code || '', ...data.locs.map(l => at(p.id, l.id)), sumOf(p.id), p.cost, p.price, sumOf(p.id) * p.cost])];
   if (k === 'riwayat') W.Riwayat = hist(histo()); if (k === 'semua') W.Riwayat = hist(data.tx);
+  if (k === 'peringkat') { const {t, rows} = ranking(r.a, r.b), lab = RK.find(x => x[0] === U2.by)[1], R = Math.round; W.Peringkat = [['Peringkat penjualan per ' + lab.toLowerCase()], ['Periode', r.txt], ['Lokasi', S.loc ? lname(S.loc) : 'Semua toko'], ['Saringan', RF.filter(k => U2[k]).map(k => F[k].n + ': ' + U2[k]).join(', ') || 'Tidak ada'], [], ['Peringkat', lab, 'Unit', 'Omzet', 'Laba kotor', 'Bagian unit (%)', 'Bagian omzet (%)'], ...rows.map((o, i) => [o.k ? i + 1 : '', o.k || 'Belum diisi', o.unit, R(o.omzet), R(o.laba), R(o.unit / (t.unit || 1) * 1000) / 10, R(o.omzet / (t.omzet || 1) * 1000) / 10])]; }
   if (k === 'laporan') { const xs = sales(r.a, r.b), s = sum(xs), R = Math.round; W.Ringkasan = [['Laporan penjualan Aldo Motor'], ['Periode', r.txt], ['Lokasi', S.loc ? lname(S.loc) : 'Semua toko'], [], ['Omzet', s.omzet], ['Laba kotor', s.laba], ['Unit terjual', s.unit], ['Transaksi', s.n]]; W['Per tanggal'] = [['Periode', 'Unit', 'Omzet'], ...series(xs, r.a, r.b).map(o => [o.f, o.u, o.v])]; W['Per toko'] = [['Toko', 'Transaksi', 'Unit', 'Omzet', 'Laba kotor'], ...[...group(xs, x => x.loc)].map(([l, v]) => { const q = sum(v); return [lname(l), q.n, q.unit, q.omzet, q.laba]; })]; W['Per barang'] = [['Barang', 'Merek', 'Nama', 'Warna', 'Unit', 'Omzet', 'Laba kotor'], ...byProd(xs).map(o => [o.name, ...four(P[o.p]), o.unit, R(o.omzet), R(o.laba)])]; W.Penjualan = hist(xs); }
   try {
     if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = SA && !SA.trialOnly ? 'xlsx.full.min.js' : 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
-    const wb = XLSX.utils.book_new(); for (const [n, a] of Object.entries(W)) { const ws = XLSX.utils.aoa_to_sheet(a); ws['!cols'] = (a.find(q => q.length > 1) || a[0]).map((_, i) => ({wch: Math.min(38, Math.max(10, ...a.slice(0, 200).map(q => String(q[i] ?? '').length + 2)))})); XLSX.utils.book_append_sheet(wb, ws, n); }
+    const wb = XLSX.utils.book_new(); for (const [n, a] of Object.entries(W)) { const ws = XLSX.utils.aoa_to_sheet(a); ws['!cols'] = (a.reduce((x, q) => q.length > x.length ? q : x, a[0])).map((_, i) => ({wch: Math.min(38, Math.max(10, ...a.slice(0, 200).map(q => String(q[i] ?? '').length + 2)))})); XLSX.utils.book_append_sheet(wb, ws, n); }
     await dl.save({filename: `Aldo Motor ${k} ${iso(Date.now())}.xlsx`, data: XLSX.write(wb, {bookType: 'xlsx', type: 'array'})}); toast('File Excel disimpan');
   } catch (e) { if (e?.code !== 'declined') toast(e?.code === 'host_unavailable' ? 'Buka aplikasi ini di browser untuk mengunduh file.' : 'File belum bisa dibuat. Coba lagi.'); }
   if (b.isConnected) { b.disabled = false; b.innerHTML = t; }
@@ -794,6 +821,7 @@ let qT; document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset.r) { U2[t.dataset.r] = t.value; U.n = 60; repaint(); $(t.id)?.focus({preventScroll: true}); return; }
   if (t.dataset.u) { U[t.dataset.u] = t.value; U.n = 60; paint(true); $(t.id)?.focus({preventScroll: true}); return; }
   if (t.id === 'loc') { S.loc = t.value; keep(); U.n = 60; paint(); }
   if (t.id === 'b-auto') { B.on = t.checked; bset(); if (B.on) { navigator.storage?.persist?.().catch(() => {}); B.ver = -1; bauto(); } paint(); return; }
@@ -804,6 +832,31 @@ document.addEventListener('change', e => {
 document.addEventListener('keydown', e => { if (e.key !== 'Enter') return; if (e.target.id === 'f-q') { e.preventDefault(); $('f-res').querySelector('button')?.click(); } else if (e.target.matches('#dlg input')) { e.preventDefault(); e.target.blur(); } });
 addEventListener('hashchange', route);
 let wide = innerWidth >= 1100, mid = innerWidth >= 960; addEventListener('resize', () => { const w = innerWidth >= 1100, m = innerWidth >= 960; if (w !== wide || m !== mid) { wide = w; mid = m; paint(true); } });
+
+/* ---------- menu dropdown ----------
+   <select> tetap jadi sumber nilainya (keyboard, pembaca layar, event change), menunya digambar sendiri supaya bisa beranimasi. */
+let MN = null, mnD = null;
+const selAt = e => { if (e.target.closest?.('.mn')) return null; if (e.target.matches?.('select')) return e.target; for (const q of e.target.querySelectorAll?.(':scope select') || []) { const b = q.getBoundingClientRect(); if (e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom) return q; } return null; };
+function menu(q) {
+  if (q.disabled) return; if (MN) MN.el.hidePopover(); const el = document.createElement('div'), b = q.getBoundingClientRect(), vh = innerHeight, vw = innerWidth, below = vh - b.bottom - 16, up = below < 240 && b.top > below, mh = Math.min(384, Math.max(120, (up ? b.top : vh - b.bottom) - 24)), w = Math.min(vw - 32, Math.max(b.width, 208));
+  let n = 0; const op = o => `<button type="button" role="option" class="mo" data-x="${o.index}" aria-selected="${o.selected}" style="--i:${Math.min(n++, 10)}" tabindex="-1"><span>${esc(!o.value && q.closest('.fl') ? 'Semua ' + o.text.toLowerCase() : o.text)}</span>${o.selected ? '<svg class="i" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>' : ''}</button>`;
+  el.className = 'mn' + (up ? ' up' : ''); el.popover = 'auto'; el.setAttribute('role', 'listbox'); el.setAttribute('aria-label', q.getAttribute('aria-label') || q.closest('label')?.firstChild?.textContent?.trim() || 'Pilihan');
+  el.innerHTML = [...q.children].map(c => c.tagName === 'OPTGROUP' ? `<div class="mg">${esc(c.label)}</div>${[...c.children].map(op).join('')}` : op(c)).join('');
+  el.style.cssText = `left:${Math.max(16, Math.min(b.left, vw - w - 16))}px;width:${w}px;max-height:${mh}px;${up ? `bottom:${vh - b.top + 8}px` : `top:${b.bottom + 8}px`}`;
+  (q.closest('dialog') || document.body).append(el); MN = {el, q}; q.classList.add('open');
+  el.addEventListener('toggle', e => { if (e.newState === 'closed') { q.classList.remove('open'); if (MN?.el === el) MN = null; setTimeout(() => el.remove(), 260); } });
+  const pick = x => { el.hidePopover(); q.focus({preventScroll: true}); if (q.selectedIndex !== x) { q.selectedIndex = x; for (const t of ['input', 'change']) q.dispatchEvent(new Event(t, {bubbles: true})); } };
+  el.addEventListener('click', e => { const o = e.target.closest('.mo'); if (o) pick(+o.dataset.x); });
+  el.addEventListener('keydown', e => { const os = [...el.querySelectorAll('.mo')], i = os.indexOf(document.activeElement), to = {ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: os.length - 1}[e.key];
+    if (to !== undefined) { e.preventDefault(); os[Math.max(0, Math.min(os.length - 1, to))].focus(); } else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); el.hidePopover(); q.focus({preventScroll: true}); } else if (e.key.length === 1 && e.key !== ' ') { const k = e.key.toLowerCase(), a = [...os.slice(i + 1), ...os.slice(0, i + 1)].find(o => o.textContent.trim().toLowerCase().startsWith(k)); a?.focus(); } });
+  el.showPopover(); const cur = el.querySelector('[aria-selected=true]') || el.querySelector('.mo'); cur?.focus({preventScroll: true}); if (cur) el.scrollTop = cur.offsetTop - mh / 2 + 24;
+}
+document.addEventListener('click', e => { const q = selAt(e); if (!q) return; e.preventDefault(); if (mnD === q) { mnD = null; MN?.el.hidePopover(); } else menu(q); }, true);
+// ketukan pada select yang menunya sedang terbuka berarti menutup
+document.addEventListener('pointerdown', e => { mnD = MN && selAt(e) === MN.q ? MN.q : null; }, true);
+document.addEventListener('mousedown', e => { if (e.target.matches?.('select')) e.preventDefault(); }, true);
+document.addEventListener('keydown', e => { if (e.target.matches?.('select') && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); menu(e.target); } }, true);
+addEventListener('resize', () => MN?.el.hidePopover()); addEventListener('scroll', e => { if (MN && !MN.el.contains(e.target)) MN.el.hidePopover(); }, true);
 
 /* ---------- mulai ---------- */
 async function start(h) {
