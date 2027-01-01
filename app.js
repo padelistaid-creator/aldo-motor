@@ -60,7 +60,7 @@ try { Object.assign(S, JSON.parse(localStorage.getItem('aldo.s') || '{}')); } ca
 S.dev ||= Math.random().toString(36).slice(2, 8);
 /* tampilan, disimpan per HP. Awalnya dipasang di index.html supaya tidak berkedip */
 const LK = window.__look || {t: 'terang', r: false};
-const look = () => { const e = document.documentElement; e.dataset.t = LK.t; LK.r ? e.dataset.r = '1' : delete e.dataset.r; document.querySelector('meta[name=theme-color]')?.setAttribute('content', LK.t === 'malam' ? '#0a1526' : '#dcebf6'); };
+const look = () => { const e = document.documentElement; e.dataset.t = LK.t; LK.r ? e.dataset.r = '1' : delete e.dataset.r; document.querySelector('meta[name=theme-color]')?.setAttribute('content', LK.t === 'malam' ? '#080808' : '#dcebf6'); };
 const setLook = () => { try { localStorage.setItem('aldo.l', JSON.stringify(LK)); } catch {} look(); };
 const lookUi = () => `<div class="seg">${[['terang', 'Terang'], ['malam', 'Malam']].map(([k, n]) => `<button data-a="theme" data-v="${k}" aria-pressed="${LK.t === k}">${n}</button>`).join('')}</div><label class="tg"><span>Tampilan ringan<span class="sub" style="display:block">Nyalakan jika HP terasa lambat</span></span><input type="checkbox" role="switch" id="l-r" ${LK.r ? 'checked' : ''}></label>`;
 const keep = () => { try { localStorage.setItem('aldo.s', JSON.stringify(S)); } catch {} };
